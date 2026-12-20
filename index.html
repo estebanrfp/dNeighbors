@@ -337,7 +337,7 @@ td input[type="number"] { width: 90px; min-height: 30px; padding: 2px var(--spac
   position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 99px;
   font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--text-primary);
   background: color-mix(in srgb, var(--bg-primary) 70%, transparent); border: 1px solid var(--border-subtle);
-  transform: translate(calc(var(--x, -999) * 1px - 50%), calc(var(--y, -999) * 1px - 100% - 14px));
+  transform: translate(calc(var(--x, -999) * 1px - 50%), calc(var(--y, -999) * 1px - 50%));
   opacity: 0; transition: opacity .25s;
 }
 .labels span.on { opacity: var(--o, 1); }
@@ -662,7 +662,7 @@ td.pos, .pos { color: var(--ok); }
       <div class="field wide">Cost groups<div class="group-checks" id="dwelling-groups"></div></div>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Save</button>
     </div>
   </form>
@@ -682,7 +682,7 @@ td.pos, .pos { color: var(--ok); }
       </label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Record payment</button>
     </div>
   </form>
@@ -702,7 +702,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field">Note<input type="text" name="note" maxlength="80"></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Record expense</button>
     </div>
   </form>
@@ -722,7 +722,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field wide">Place<input type="text" name="place" maxlength="80"></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Call meeting</button>
     </div>
   </form>
@@ -745,7 +745,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field only-levy">First instalment<input type="month" name="start"></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Add motion</button>
     </div>
   </form>
@@ -761,7 +761,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field wide">Text<textarea name="body" rows="4" required maxlength="800"></textarea></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Post</button>
     </div>
   </form>
@@ -777,7 +777,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field">Details<input type="text" name="detail" maxlength="160"></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Report</button>
     </div>
   </form>
@@ -791,7 +791,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field wide">Text<textarea name="text" rows="8" required maxlength="4000"></textarea></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Save minutes</button>
     </div>
   </form>
@@ -812,7 +812,7 @@ td.pos, .pos { color: var(--ok); }
       <label class="field">Longitude<input type="number" name="longitude" step="any" min="-180" max="180"></label>
     </div>
     <div class="modal-actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
       <button class="btn primary" value="ok">Save</button>
     </div>
   </form>
@@ -823,7 +823,7 @@ td.pos, .pos { color: var(--ok); }
   <h2 class="modal-title" id="confirm-title"></h2>
   <p class="modal-hint" id="confirm-text"></p>
   <form method="dialog" class="modal-actions">
-    <button value="cancel" class="btn ghost">Cancel</button>
+    <button type="button" class="btn ghost" data-cancel>Cancel</button>
     <button value="ok" id="confirm-ok" class="btn danger"></button>
   </form>
 </dialog>
@@ -1085,6 +1085,8 @@ const confirmAction = ({ title, body, confirmLabel }) => new Promise(resolve => 
   modal.returnValue = ''
   modal.showModal()
 })
+// Cancel is a plain button, never a dialog's first submit button: Enter in a field must submit, not discard.
+document.addEventListener('click', event => event.target.closest('[data-cancel]')?.closest('dialog')?.close('cancel'))
 /** Opens a form dialog; resolves to its fields, or null when cancelled. */
 const openForm = (modal, setup) => new Promise(resolve => {
   const form = modal.querySelector('form')
@@ -2439,9 +2441,27 @@ const createBuilding = () => {
     cam.fitDist = Math.max(8, Math.min(300, cam.fitDist * Math.pow(extent * cam.dist / cam.fitDist / FRAME, Math.min(1, dt * 2))))
   }
 
+  /** The box a pixel shows: a ray from the eye through it, the nearest box it enters. */
   const pick = (px, py) => {
-    let best = -1, bestDepth = Infinity
-    rects.forEach((r, i) => { if (r.depth > 0 && px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1 && r.depth < bestDepth) { best = i; bestDepth = r.depth } })
+    const w = canvas.clientWidth, hgt = canvas.clientHeight
+    if (!w || !hgt) return -1
+    const norm = v => { const l = Math.hypot(...v) || 1; return v.map(c => c / l) }
+    const back = norm(eye.map((v, i) => v - cam.target[i]))
+    const right = norm([back[2], 0, -back[0]]), up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]]
+    // Undo the projection, including the shift that lowers the scene on screen
+    const t = Math.tan(FOV / 2), nx = (px / w * 2 - 1) * t * w / hgt, ny = (1 - py / hgt * 2 + LOWER) * t
+    const dir = [0, 1, 2].map(i => right[i] * nx + up[i] * ny - back[i])
+    let best = -1, nearest = Infinity
+    boxes.forEach((box, i) => {
+      let enter = 0, leave = Infinity
+      for (let a = 0; a < 3; a++) {
+        const half = a === 1 ? box.half[1] * rise : box.half[a], lo = box.center[a] - half - eye[a], hi = box.center[a] + half - eye[a]
+        if (Math.abs(dir[a]) < 1e-9) { if (lo > 0 || hi < 0) return; continue }
+        const t0 = lo / dir[a], t1 = hi / dir[a]
+        enter = Math.max(enter, Math.min(t0, t1)); leave = Math.min(leave, Math.max(t0, t1))
+      }
+      if (enter <= leave && enter < nearest) { best = i; nearest = enter }
+    })
     return best
   }
 
@@ -2534,7 +2554,7 @@ const createBuilding = () => {
     for (const span of labelsEl.children) {
       const box = byId.get(span.dataset.id)
       if (!box) continue
-      const [x, y, w] = toScreen([box.center[0], box.center[1] + box.half[1] * 0.55, box.center[2] + box.half[2]])
+      const [x, y, w] = toScreen([box.center[0], box.center[1], box.center[2] + box.half[2]])
       const shown = w > 0 && rise > 0.98
       span.classList.toggle('on', shown)
       span.classList.toggle('hot', box.id === selected || boxes[hover]?.id === box.id)

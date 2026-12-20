@@ -25,7 +25,8 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   await expect(twoB.fact('status')).toHaveText('in arrears')
   await a.locator('#dwelling-detail').getByRole('button', { name: 'Record payment' }).click()
   await expect(a.locator('#payment-modal input[name="amount"]')).toHaveValue('620')
-  await a.locator('#payment-modal').getByRole('button', { name: 'Record payment' }).click()
+  // Enter in a field submits the form: Cancel is never the dialog's default button
+  await a.locator('#payment-modal input[name="amount"]').press('Enter')
   await expect(twoB.fact('balance')).toHaveText('€0.00')
   await expect(twoB.fact('status')).toHaveText('up to date')
   await nav(a, 'overview')
@@ -72,6 +73,16 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   await a.locator('#building-chips').getByRole('button', { name: /^Repair the facade/ }).click()
   await expect(a.locator('#building-legend')).toContainText('Yes · 15')
   await expect(a.locator('#building-legend')).toContainText('Did pass')
+  // Every label sits on its own dwelling: a click where it reads selects the dwelling it names
+  const labels = await a.locator('#labels span.on').evaluateAll(spans => spans.map(span => {
+    const r = span.getBoundingClientRect()
+    return { code: span.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height }
+  }))
+  expect(labels).toHaveLength(22)
+  for (const { code, x, y, h } of labels) for (const dy of [-h / 2 + 1, 0, h / 2 - 1]) {
+    await a.mouse.click(x, y + dy)
+    await expect(a.locator('#building-info h3'), `${code} at ${dy}`).toHaveText(new RegExp(`^${code} ·`))
+  }
 
   // A second device sees a notice the moment it is posted
   const { context: contextB, page: b } = await openPeer(browser, BOB, room, errors, 'B')

@@ -11,6 +11,10 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   await a.getByRole('button', { name: 'Load sample building' }).click()
   await expect(a.locator('#status-left')).toContainText(LOADED)
   await expect(kpi(a, 'In arrears')).toHaveText('3')
+  // Arrears and due told apart, and the cash explained from where the year started
+  await expect(a.locator('.kpi', { hasText: 'In arrears' })).toContainText('two fees or more behind · 1 more due')
+  await expect(a.locator('#view-overview .panel-foot')).toHaveText('Due: behind by less than two monthly fees. In arrears: two or more.')
+  await expect(a.locator('.kpi', { hasText: 'Cash' })).toContainText('at the start of the year')
 
   // Fees by share, worked out by hand: a flat with a garage pays General 66 + Lift 25 + Garage 20
   expect(await (await openDwelling(a, '1A')).fact('fee').textContent()).toBe('€111.00')
@@ -56,6 +60,10 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   await expect(facade.locator('.tally')).toHaveAttribute('data-tally', '15/3/2')
   await expect(facade.locator('.pill')).toHaveText('passed')
   await expect(motionOf(a, 'Install solar panels').locator('.pill')).toHaveText('open')
+  // The administrator holds no dwelling: the motion says why there is no ballot, and what its rule is measured against
+  const hall = motionOf(a, 'Repaint the entrance hall')
+  await expect(hall.locator('.ballot-note')).toContainText('never by an office')
+  await expect(hall).toContainText('Measured against the dwellings that vote')
 
   // Suppliers: $near within 15 km, by trade, then farther
   await nav(a, 'suppliers')
@@ -100,7 +108,9 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   const c = await contextC.newPage()
   await c.goto(`./?room=${room}&gpu=0#building`)
   await expect(c.locator('#identity-modal')).toBeVisible()
-  await c.keyboard.press('Escape')
+  // The door has a visible way out: look around as a guest
+  await c.locator('#identity-modal').getByRole('button', { name: 'Close' }).click()
+  await expect(c.locator('#identity-modal')).toBeHidden()
   await expect(c.locator('#status-left')).toContainText('255 payments', { timeout: 90_000 })
   await expect(c.locator('#facade .unit')).toHaveCount(22)
 

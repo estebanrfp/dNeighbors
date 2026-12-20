@@ -65,10 +65,12 @@ test('governance onboards, residents vote their own dwellings, offices are signe
   await nav(alice.page, 'meetings')
   const aliceYes = motionOf(alice.page, SOLAR).locator('.ballot[data-dwelling="3A"] [data-choice="yes"]')
   await expect(aliceYes).toBeDisabled()
+  await expect(motionOf(alice.page, SOLAR).locator('.ballot-note')).toContainText('once you are a resident')
 
   // Governance: after 8 s watched unchanged, the administrator's window signs her in as a resident.
   await expect(roleOf(alice.page)).toHaveText('resident', { timeout: 60_000 })
   await expect(aliceYes).toBeEnabled()
+  await expect(motionOf(alice.page, SOLAR).locator('.ballot-note')).toHaveCount(0)
   await aliceYes.click()
   await expect(motionOf(admin.page, SOLAR).locator('.tally')).toHaveAttribute('data-tally', '1/0/0', { timeout: 60_000 }).catch(async () => {
     await nav(admin.page, 'meetings')

@@ -365,10 +365,12 @@ dialog {
   color: var(--text-primary); box-shadow: var(--shadow);
 }
 dialog[open] { animation: dialog-in .3s var(--ease); }
+dialog .modal-close { position: absolute; top: var(--space-3); right: var(--space-3); }
 dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 .modal-title { font-size: 20px; font-weight: 650; letter-spacing: -.02em; margin-bottom: var(--space-1); }
 .modal-hint { font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-5); }
+.panel-foot { margin-top: var(--space-3); font-size: 12px; color: var(--text-secondary); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 #motion-form:not([data-kind="levy"]) .only-levy { display: none; }
 .preview { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--bg-secondary); border: 1px solid var(--border-subtle); font-size: 13px; max-height: 220px; overflow-y: auto; }
@@ -611,6 +613,9 @@ td.pos, .pos { color: var(--ok); }
      Demo only: the three one-click identities are the ecosystem's public, throwaway ones (§4.5).
      A real community ships no mnemonic: it sets SUPERADMIN to its administrator's address at build time. -->
 <dialog id="identity-modal">
+  <button type="button" class="icon-btn modal-close" data-cancel title="Close and look around" aria-label="Close">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
   <h2 class="modal-title">dNeighbors</h2>
   <p class="modal-hint" id="door-hint"></p>
   <dl class="identity-facts" id="identity-facts" hidden>
@@ -642,6 +647,7 @@ td.pos, .pos { color: var(--ok); }
     </div>
     <button class="btn ghost" id="identity-logout-btn" hidden>Logout</button>
   </div>
+  <p class="modal-hint" id="door-wait" hidden></p>
   <p class="modal-warn" id="phrase-warning" hidden>Save this phrase. There is no reset.</p>
 </dialog>
 
@@ -931,11 +937,11 @@ const GOVERNANCE_RULES = [
  * (art. 17.8) — neither is modelled. dNeighbors supports the minutes; it does not replace them.
  */
 const RULES = {
-  secondCall: { label: 'Majority of those present', article: 'art. 17.7, second call', passes: t => t.yes > t.present / 2 && t.yesShare > t.presentShare / 2, need: t => [t.present / 2, t.presentShare / 2], of: 'present' },
-  majority: { label: 'Majority of all owners and shares', article: 'art. 17.7 first call; 17.2', passes: t => t.yes > t.total / 2 && t.yesShare > t.totalShare / 2, need: t => [t.total / 2, t.totalShare / 2], of: 'total' },
-  oneThird: { label: 'One third of owners and shares', article: 'art. 17.1', passes: t => t.yes >= t.total / 3 && t.yesShare >= t.totalShare / 3, need: t => [t.total / 3, t.totalShare / 3], of: 'total' },
-  threeFifths: { label: 'Three fifths of owners and shares', article: 'art. 17.3, 17.4', passes: t => t.yes >= t.total * 3 / 5 && t.yesShare >= t.totalShare * 3 / 5, need: t => [t.total * 3 / 5, t.totalShare * 3 / 5], of: 'total' },
-  unanimous: { label: 'Unanimity', article: 'art. 17.6', passes: t => t.yes === t.total && t.yesShare === t.totalShare, need: t => [t.total, t.totalShare], of: 'total' }
+  secondCall: { label: 'Majority of those present', article: 'art. 17.7, second call', passes: t => t.yes > t.present / 2 && t.yesShare > t.presentShare / 2, need: t => [t.present / 2, t.presentShare / 2], basis: 'Measured against the dwellings that vote, not the whole building: with only one ballot cast, one yes passes it.', of: 'present' },
+  majority: { label: 'Majority of all owners and shares', article: 'art. 17.7 first call; 17.2', passes: t => t.yes > t.total / 2 && t.yesShare > t.totalShare / 2, need: t => [t.total / 2, t.totalShare / 2], basis: 'Measured against the whole building: every dwelling that does not vote yes counts against it.', of: 'total' },
+  oneThird: { label: 'One third of owners and shares', article: 'art. 17.1', passes: t => t.yes >= t.total / 3 && t.yesShare >= t.totalShare / 3, need: t => [t.total / 3, t.totalShare / 3], basis: 'Measured against the whole building: a third of all dwellings and of all shares voting yes.', of: 'total' },
+  threeFifths: { label: 'Three fifths of owners and shares', article: 'art. 17.3, 17.4', passes: t => t.yes >= t.total * 3 / 5 && t.yesShare >= t.totalShare * 3 / 5, need: t => [t.total * 3 / 5, t.totalShare * 3 / 5], basis: 'Measured against the whole building: three fifths of all dwellings and of all shares voting yes.', of: 'total' },
+  unanimous: { label: 'Unanimity', article: 'art. 17.6', passes: t => t.yes === t.total && t.yesShare === t.totalShare, need: t => [t.total, t.totalShare], basis: 'Every dwelling and every share must vote yes.', of: 'total' }
 }
 
 // ── Room: one graph per community ────────────────────────────────────────────
@@ -1066,14 +1072,14 @@ const dropToast = node => {
   setTimeout(() => { node.remove(); if (!toastsEl.children.length && toastsEl.matches(':popover-open')) toastsEl.hidePopover() }, 400)
 }
 /** @param {string} message @param {'info'|'success'|'error'|'warning'} [kind] */
-const toast = (message, kind = 'info') => {
+const toast = (message, kind = 'info', ms = kind === 'error' ? 6000 : 3200) => {
   const node = h('div', { class: `toast ${kind}`, onclick: () => dropToast(node) },
     h('span', { class: 'toast-icon', 'aria-hidden': 'true', text: TOAST_ICONS[kind] ?? TOAST_ICONS.info }),
     h('span', { class: 'toast-text', text: message }))
   if (!toastsEl.matches(':popover-open')) toastsEl.showPopover()
   toastsEl.append(node)
   while (toastsEl.children.length > 3) toastsEl.firstElementChild.remove()
-  setTimeout(() => node.isConnected && dropToast(node), kind === 'error' ? 6000 : 3200)
+  setTimeout(() => node.isConnected && dropToast(node), ms)
 }
 /** @returns {Promise<boolean>} */
 const confirmAction = ({ title, body, confirmLabel }) => new Promise(resolve => {
@@ -1101,14 +1107,21 @@ const openForm = (modal, setup) => new Promise(resolve => {
 /** The session as the Security Manager last reported it — never tracked anywhere else. */
 const session = { active: false, address: null }
 const PASSKEYS_AVAILABLE = isSecureContext && !!window.PublicKeyCredential && !/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)
-const DOOR_HINT = 'A homeowners\' association whose books live on its neighbours\' devices. Sign in to take part — or close this to look around.'
+const DOOR_HINT = 'A homeowners\' association whose books live on its neighbours\' devices. Sign in to take part — or close this (×) to look around as a guest.'
+/** What a guest waits for: governance promotes a new identity, run by the administrator's device. */
+const GUEST_WAIT = 'You are a guest: you read everything and sign nothing yet. Once the administrator\'s device has seen your identity online for eight seconds, governance makes you a resident, with no one clicking, and you can vote for the dwellings you hold.'
+const renderWait = () => {
+  const waiting = session.active && myRole() === 'guest'
+  show(door.wait, waiting)
+  if (waiting) door.wait.textContent = GUEST_WAIT
+}
 const DEMO = { admin: SUPERADMIN, alice: ALICE, bob: BOB }
 const door = {
   modal: $('#identity-modal'), hint: $('#door-hint'), facts: $('#identity-facts'), addr: $('#identity-addr'),
   role: $('#identity-role'), unlock: $('#identity-unlock'), passkey: $('#identity-passkey'),
   field: $('#mnemonic-field'), mnemonic: $('#mnemonic-input'), clip: $('#mnemonic-clip'),
   generate: $('#generate-btn'), login: $('#login-btn'), protect: $('#passkey-protect-btn'),
-  passkeyLogin: $('#passkey-login-btn'), demo: $('#door-demo'), logout: $('#identity-logout-btn'), warning: $('#phrase-warning')
+  passkeyLogin: $('#passkey-login-btn'), demo: $('#door-demo'), logout: $('#identity-logout-btn'), warning: $('#phrase-warning'), wait: $('#door-wait')
 }
 const chip = $('#session-chip')
 const show = (el, visible) => { el.hidden = !visible }
@@ -1155,6 +1168,7 @@ const renderDoor = state => {
     door.unlock.textContent = isWebAuthnProtected ? 'passkey' : 'mnemonic — the session ends with the tab; a passkey keeps it'
     door.passkey.textContent = hasWebAuthnHardwareRegistration ? 'yes' : 'no'
   }
+  renderWait()
   door.mnemonic.readOnly = onboarding
   // The phrase is the Security Manager's to hand over — the app never keeps a copy.
   if (onboarding) door.mnemonic.value = db.sm.getMnemonicForDisplayAfterRegistrationOrRecovery() ?? door.mnemonic.value
@@ -1168,6 +1182,7 @@ const renderChip = () => {
   if (!session.active) return chip.replaceChildren()
   chip.replaceChildren(h('span', { text: db.sm.abbrAddr(session.address) }), roleTag(myRole()))
   if (door.modal.open && !door.facts.hidden) door.role.replaceChildren(roleTag(myRole()))
+  renderWait()
 }
 
 door.modal.addEventListener('click', event => { if (event.target === door.modal) door.modal.close() })
@@ -1673,8 +1688,8 @@ const renderActive = () => {
 // ── Shared pieces ────────────────────────────────────────────────────────────
 const kpi = (label, value, sub, tone, i) => h('div', { class: `kpi ${tone ?? ''}`, vars: { i } },
   h('div', { class: 'kpi-label', text: label }), h('div', { class: 'kpi-value', text: value }), h('div', { class: 'kpi-sub', text: sub }))
-const panel = (title, body, { action, i = 0 } = {}) => h('section', { class: 'panel', vars: { i } },
-  h('div', { class: 'panel-head' }, h('h3', { text: title }), action), body)
+const panel = (title, body, { action, i = 0, foot } = {}) => h('section', { class: 'panel', vars: { i } },
+  h('div', { class: 'panel-head' }, h('h3', { text: title }), action), body, foot ? h('p', { class: 'panel-foot', text: foot }) : null)
 const emptyNote = text => h('p', { class: 'empty-note', text })
 const pill = (status, text = status) => h('span', { class: `pill ${status}`, text: text.replace('-', ' ') })
 const STATUS_TEXT = { ok: 'up to date', due: 'due', arrears: 'in arrears' }
@@ -1719,7 +1734,7 @@ const renderOverview = () => {
   if (!m.dwellings.size) return el.replaceChildren(emptyHero())
   const accounts = [...m.accounts.entries()].map(([id, account]) => ({ dwelling: m.dwellings.get(id), ...account }))
   const late = accounts.filter(a => a.status !== 'ok').sort((a, b) => a.balance - b.balance)
-  const arrears = accounts.filter(a => a.status === 'arrears')
+  const arrears = accounts.filter(a => a.status === 'arrears'), due = accounts.filter(a => a.status === 'due')
   const budgetTotal = [...m.planned.values()].reduce((sum, cents) => sum + cents, 0)
   const budgetSoFar = budgetTotal * m.elapsed.length / 12
   const used = budgetSoFar ? m.outgo / budgetSoFar : 0
@@ -1736,9 +1751,9 @@ const renderOverview = () => {
         h('button', { class: 'btn', onclick: () => go('building'), text: 'Open the building in 3D' }),
         h('button', gate('treasury', { class: 'btn primary', onclick: () => actions.payment(), text: 'Record payment' })))),
     h('div', { class: 'kpis' },
-      kpi('Cash', money0(m.cash), `${money0(m.income)} in · ${money0(m.outgo)} out this year`, null, 0),
+      kpi('Cash', money0(m.cash), `${money0(m.settings.openingCents ?? 0)} at the start of the year + ${money0(m.income)} in − ${money0(m.outgo)} out`, null, 0),
       kpi('Collected', m.charged ? pctFmt.format((m.charged - m.owed) / m.charged) : '—', `of ${money0(m.charged)} charged so far`, m.owed ? 'warn' : 'ok', 1),
-      kpi('In arrears', String(arrears.length), `${money0(m.owed)} owed in all`, arrears.length ? 'danger' : 'ok', 2),
+      kpi('In arrears', String(arrears.length), `two fees or more behind${due.length ? ` · ${due.length} more due` : ''} · ${money0(m.owed)} owed in all`, arrears.length ? 'danger' : 'ok', 2),
       kpi('Budget used', pctFmt.format(used), `${m.elapsed.length} of 12 months`, used > 1.05 ? 'danger' : used > 0.95 ? 'warn' : 'ok', 3),
       kpi('Open incidents', String(openIncidents.length), 'in the common areas', openIncidents.length ? 'warn' : 'ok', 4)),
     h('div', { class: 'grid-2' },
@@ -1746,7 +1761,7 @@ const renderOverview = () => {
         ? h('ul', { class: 'rows' }, late.slice(0, 7).map(a => h('li', {},
           pill(a.status, STATUS_TEXT[a.status]), dwellingLink(a.dwelling),
           h('span', { class: 'end num neg', text: money(a.balance) }))))
-        : emptyNote('Every dwelling is up to date.'), { action: h('button', { class: 'btn ghost small', onclick: () => go('dwellings'), text: 'Dwellings →' }), i: 0 }),
+        : emptyNote('Every dwelling is up to date.'), { action: h('button', { class: 'btn ghost small', onclick: () => go('dwellings'), text: 'Dwellings →' }), i: 0, foot: late.length ? 'Due: behind by less than two monthly fees. In arrears: two or more.' : null }),
       panel('Budget and spending', h('ul', { class: 'bars' }, [...m.groups.values()].map(group => {
         const budget = m.planned.get(group.id) ?? 0, spent = m.spent.get(group.id) ?? 0
         return h('li', { class: spent > budget ? 's-arrears' : 's-yes' },
@@ -1935,6 +1950,11 @@ const renderTreasury = async () => {
 
 // ── Meetings: motions, live ballots, a count frozen at the close ─────────────
 let meetingsToken = 0
+/** Why someone sees no ballot: a vote belongs to a dwelling and is cast by its owner, never by an office. */
+const ballotNote = () => !session.active ? 'Sign in to vote for the dwellings you hold.'
+  : myRole() === 'guest' ? 'You can vote once you are a resident: the administrator\'s device promotes a new identity after seeing it online for eight seconds.'
+  : 'You hold no dwelling, so you have no ballot here. A vote belongs to each dwelling and is cast by its owner, never by an office: the administrator links owners to their dwellings.'
+
 const renderMeetings = async () => {
   const token = ++meetingsToken
   const m = model, el = $('#view-meetings')
@@ -1954,7 +1974,9 @@ const renderMeetings = async () => {
         h('span', { class: 'rule', text: `${motion.rule.label} · ${motion.rule.article}` }),
         pill(open ? 'open' : motion.status, open ? (motion.passes ? 'open · would pass' : 'open') : motion.status)),
       motion.levy ? h('p', { class: 'rule', text: `Levy of ${money0(motion.levy.cents)} on ${groupName(motion.levy.group)}, in ${motion.levy.installments} monthly instalments from ${motion.levy.start}` }) : null,
+      open ? h('p', { class: 'rule', text: motion.rule.basis }) : null,
       tallyBars(motion),
+      open && (!held.length || !allowed('vote')) ? h('p', { class: 'rule ballot-note', text: ballotNote() }) : null,
       open && held.length ? h('div', { class: 'ballot' }, held.map(dwelling => {
         const current = motion.votes[dwelling.id]?.choice
         return h('span', { class: 'ballot', 'data-dwelling': dwelling.code }, h('b', { text: dwelling.code }),
@@ -2726,7 +2748,7 @@ $('#new-dwelling-btn').addEventListener('click', () => actions.editDwelling())
 $('#dwelling-search').addEventListener('input', event => { ui.search = event.target.value; renderDwellings() })
 $('#dwelling-search').dataset.live = ''
 $('#invite-btn').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(location.href.split('#')[0]); toast('Invite link copied — open it on another device', 'success') }
+  try { await navigator.clipboard.writeText(location.href.split('#')[0]); toast('Invite link copied. Whoever opens it reads the whole community, every balance and who owes what; only the roles the administrator signs can write. Share it with neighbours alone.', 'success', 9000) }
   catch { toast(`Open this community elsewhere with ?room=${room}`, 'info') }
 })
 addEventListener('hashchange', () => go(location.hash.slice(1)))

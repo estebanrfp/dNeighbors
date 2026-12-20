@@ -1,0 +1,2740 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="dCondo — a homeowners' association on GenosDB: fees by share, signed payments, votes by double majority and the building in WebGPU, peer to peer with no server.">
+<title>dCondo — a homeowners' association on GenosDB</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23b18cff'/%3E%3Cstop offset='1' stop-color='%232ee6c5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M5 14 16 5l11 9v13H5z' fill='url(%23g)'/%3E%3Cpath d='M13 27v-7h6v7' fill='%230d1117'/%3E%3C/svg%3E">
+<style>
+:root {
+  /* GenosDB design tokens (names fixed, values tuned for a dark product) */
+  --bg-primary: #08090c;
+  --bg-secondary: #0f1115;
+  --bg-tertiary: #171a20;
+  --bg-elevated: #1b1f26;
+  --bg-glass: rgba(15, 17, 21, .72);
+  --text-primary: #eceef2;
+  --text-secondary: #9aa3ad;
+  --text-tertiary: #5c6570;
+  --accent: #8b7bff;
+  --accent-hover: #a194ff;
+  --accent-2: #2ee6c5;
+  --ok: #34c77b;
+  --warn: #f5a623;
+  --danger: #ef5350;
+  --violet: #a78bfa;
+  --border-subtle: #1f232b;
+  --border-strong: #2c323c;
+  --text-on-accent: #ffffff;
+  --backdrop: rgba(0, 0, 0, .62);
+  --shadow: 0 12px 40px rgba(0, 0, 0, .45);
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --band: 52px;
+  --rail: 84px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  /* States of a dwelling and of a vote — the 3D view reads these too */
+  --s-ok: #34c77b;
+  --s-due: #f5a623;
+  --s-arrears: #ef5350;
+  --s-yes: #2ee6c5;
+  --s-no: #ff6b8b;
+  --s-abstain: #8892a0;
+  --s-none: #3a4250;
+  --k-product: #b18cff;
+
+  --glow-a: rgba(139, 123, 255, .16);
+  --glow-b: rgba(46, 230, 197, .08);
+  --grad: linear-gradient(120deg, var(--k-product), var(--accent-2));
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100vh; height: 100dvh; }
+body {
+  overflow: hidden;
+  font: 14px/1.5 var(--font);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 50vh at 85% -10%, var(--glow-a), transparent 70%),
+    radial-gradient(50vw 45vh at -5% 110%, var(--glow-b), transparent 70%);
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+ul { list-style: none; margin: 0; padding: 0; }
+svg { flex-shrink: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--text-tertiary); }
+.muted { color: var(--text-secondary); }
+
+/* ── Layout: bands at the edges, content in the middle ─────────────── */
+.layout { position: relative; display: grid; grid-template-rows: var(--band) minmax(0, 1fr); height: 100vh; height: 100dvh; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: 0 var(--space-5) 0 var(--space-4);
+  background: var(--bg-glass); backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.brand h1 { font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
+.brand-sub { color: var(--text-tertiary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.logo { width: 26px; height: 26px; border-radius: 8px; background: var(--grad); box-shadow: 0 0 24px var(--glow-a); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M5 19L13 5l8 14z' fill='none' stroke='black' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.session { display: flex; align-items: center; gap: var(--space-2); margin-right: -6px; }
+
+.body { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 0; }
+.rail {
+  display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-2);
+  min-height: 0; overflow-y: auto;
+  background: var(--bg-glass); backdrop-filter: blur(18px);
+  border-right: 1px solid var(--border-subtle);
+}
+.nav-btn {
+  position: relative; display: grid; justify-items: center; gap: 3px;
+  padding: var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-tertiary); font-size: 10.5px; font-weight: 600; letter-spacing: .02em;
+  cursor: pointer; transition: color .2s, background .2s;
+}
+.nav-btn svg { width: 20px; height: 20px; }
+.nav-btn:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.nav-btn[aria-current="page"] { color: var(--text-primary); background: var(--bg-tertiary); }
+.nav-btn[aria-current="page"]::before {
+  content: ""; position: absolute; left: -8px; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: var(--grad);
+}
+.nav-btn .badge-dot { position: absolute; top: 6px; right: 16px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+
+.main { display: grid; grid-template-rows: minmax(0, 1fr) var(--band); min-width: 0; min-height: 0; }
+.content { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+.view { height: 100%; min-height: 0; overflow-y: auto; padding: var(--space-6) clamp(var(--space-4), 3vw, 48px); animation: view-in .45s var(--ease); }
+.statusbar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: 0 var(--space-5); font-size: 12px; color: var(--text-tertiary);
+  background: var(--bg-glass); backdrop-filter: blur(18px); border-top: 1px solid var(--border-subtle);
+}
+.presence { display: inline-flex; align-items: center; gap: var(--space-2); }
+.presence::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); }
+.presence.live::before { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; animation-timing-function: var(--ease); }
+
+/* ── Buttons ───────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 34px; padding: 0 var(--space-4); border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--bg-tertiary); color: var(--text-primary);
+  font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: border-color .2s, background .2s, transform .15s, box-shadow .2s;
+}
+.btn:hover:not(:disabled) { border-color: var(--text-tertiary); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { border-color: transparent; background: var(--accent); color: var(--text-on-accent); box-shadow: 0 6px 24px var(--glow-a); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn.ghost { background: none; border-color: transparent; color: var(--text-secondary); }
+.btn.ghost:hover:not(:disabled) { color: var(--text-primary); background: var(--bg-tertiary); }
+.btn.danger { background: none; border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); }
+.btn.small { min-height: 28px; padding: 0 var(--space-3); font-size: 12px; }
+.icon-btn {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); cursor: pointer;
+}
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+
+/* ── Fields ────────────────────────────────────────────────────────── */
+input[type="text"], input[type="number"], input[type="date"], select, textarea {
+  width: 100%; min-height: 36px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--bg-secondary); color: var(--text-primary); outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow-a); }
+input::placeholder { color: var(--text-tertiary); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+label.field { display: grid; gap: var(--space-1); font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.fields .wide { grid-column: 1 / -1; }
+
+/* ── View heads, panels, KPIs ──────────────────────────────────────── */
+.view-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); flex-wrap: wrap; }
+.view-head h2 { font-size: clamp(22px, 2.4vw, 30px); font-weight: 650; letter-spacing: -.03em; line-height: 1.15; }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text-tertiary); margin-bottom: var(--space-1); }
+.head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
+.kpi {
+  position: relative; overflow: hidden; padding: var(--space-4) var(--space-5) var(--space-5);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--bg-secondary), color-mix(in srgb, var(--bg-secondary) 60%, transparent));
+}
+.entering .kpi { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+.kpi::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--grad); opacity: .0; transition: opacity .3s; }
+.kpi:hover::after { opacity: .9; }
+.kpi-label { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.kpi-value { margin-top: var(--space-2); font-size: 30px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi-sub { margin-top: var(--space-1); font-size: 12px; color: var(--text-tertiary); }
+.kpi.warn .kpi-value { color: var(--warn); }
+.kpi.danger .kpi-value { color: var(--danger); }
+.kpi.ok .kpi-value { color: var(--ok); }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-3); }
+.panel {
+  min-width: 0; padding: var(--space-4) var(--space-5) var(--space-5);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-secondary);
+}
+.entering .panel { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms + 120ms); }
+.panel + .panel { margin-top: 0; }
+.stack > * + * { margin-top: var(--space-3); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); min-height: 28px; }
+.panel-head h3 { font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.empty-note { padding: var(--space-5) 0; text-align: center; color: var(--text-tertiary); font-size: 13px; }
+
+/* Rows */
+.rows > li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
+.rows > li:last-child { border-bottom: 0; }
+.rows .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rows .end { margin-left: auto; text-align: right; white-space: nowrap; }
+
+.kdot { width: 8px; height: 8px; border-radius: 50%; background: var(--s-none); box-shadow: 0 0 10px currentColor; flex-shrink: 0; }
+.s-ok { color: var(--s-ok); } .kdot.s-ok { background: var(--s-ok); }
+.s-due { color: var(--s-due); } .kdot.s-due { background: var(--s-due); }
+.s-arrears { color: var(--s-arrears); } .kdot.s-arrears { background: var(--s-arrears); }
+.s-yes { color: var(--s-yes); } .kdot.s-yes { background: var(--s-yes); }
+.s-no { color: var(--s-no); } .kdot.s-no { background: var(--s-no); }
+.s-abstain { color: var(--s-abstain); } .kdot.s-abstain { background: var(--s-abstain); }
+.s-none { color: var(--text-tertiary); } .kdot.s-none { background: var(--s-none); }
+
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; letter-spacing: .02em; background: var(--bg-tertiary); color: var(--text-secondary); white-space: nowrap; }
+.pill { --tone: var(--text-secondary); color: var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); }
+.pill.open, .pill.in-progress { --tone: var(--accent); }
+.pill.passed, .pill.ok, .pill.resolved, .pill.in { --tone: var(--ok); }
+.pill.rejected, .pill.arrears { --tone: var(--danger); }
+.pill.due, .pill.out, .pill.reported { --tone: var(--warn); }
+.pill.upcoming { --tone: var(--accent-2); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 0 calc(var(--space-5) * -1); padding: 0 var(--space-5); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-tertiary); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr { transition: background .15s; }
+tbody tr:hover { background: color-mix(in srgb, var(--bg-tertiary) 70%, transparent); }
+td .name { display: inline-flex; align-items: center; gap: var(--space-2); }
+td.late { color: var(--danger); }
+td input[type="number"] { width: 90px; min-height: 30px; padding: 2px var(--space-2); text-align: right; }
+
+/* Bars */
+.bars li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 6px 0; font-size: 13px; }
+.bar { height: 8px; border-radius: 99px; background: var(--bg-tertiary); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: calc(var(--w, 0) * 1%); border-radius: inherit; background: currentColor; box-shadow: 0 0 16px currentColor; transform-origin: left; }
+.entering .bar > i, .entering .split > i { animation: grow .9s var(--ease) both; }
+@keyframes grow { from { transform: scaleX(0); } }
+.split { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--bg-tertiary); }
+.split > i { width: calc(var(--w, 0) * 1%); transform-origin: left; }
+.split .yes { background: var(--s-yes); } .split .no { background: var(--s-no); } .split .abstain { background: var(--s-abstain); }
+.legend { display: flex; gap: var(--space-4); margin-top: var(--space-2); font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.panel h3.eyebrow { margin: var(--space-5) 0 var(--space-1); }
+
+/* Query peek: the GenosDB query behind a panel */
+.peek { margin-top: var(--space-3); font-size: 12px; }
+.peek summary { cursor: pointer; color: var(--text-tertiary); list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.peek summary::-webkit-details-marker { display: none; }
+.peek summary::before { content: "{ }"; font-family: var(--mono); font-size: 11px; color: var(--accent); }
+.peek summary:hover { color: var(--text-secondary); }
+.peek pre { margin: var(--space-2) 0 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--bg-primary); border: 1px solid var(--border-subtle); font: 12px/1.5 var(--mono); color: var(--accent-2); white-space: pre-wrap; word-break: break-word; }
+
+/* Chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 4px 12px; border-radius: 99px; border: 1px solid var(--border-strong); background: none; color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; transition: all .2s; }
+.chip:hover { color: var(--text-primary); }
+.chip[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-tertiary); border-color: var(--text-tertiary); }
+
+/* ── Catalog: list + detail ────────────────────────────────────────── */
+.view.split-view { display: grid; grid-template-columns: 300px minmax(0, 1fr); padding: 0; overflow: hidden; }
+.list-col { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--bg-secondary) 60%, transparent); }
+.list-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--band); padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); color: var(--text-tertiary); }
+.list-head svg { width: 16px; height: 16px; }
+.list-head input.search { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; padding-left: 0; }
+.list-col .chips { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.item-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-2); }
+.item-list li button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm);
+  background: none; text-align: left; cursor: pointer; transition: background .15s;
+}
+.item-list li button:hover { background: var(--bg-tertiary); }
+.item-list li button[aria-current="true"] { background: var(--bg-tertiary); box-shadow: inset 2px 0 0 var(--accent); }
+.item-list .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.item-list .s { display: block; font-family: var(--mono); font-size: 11px; color: var(--text-tertiary); }
+.item-list .q { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.item-list .q.low { color: var(--danger); }
+.list-col .peek { padding: 0 var(--space-4) var(--space-3); }
+.detail { min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-6) clamp(var(--space-4), 3vw, 48px); }
+.detail-empty { display: grid; place-items: center; height: 100%; text-align: center; color: var(--text-tertiary); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.fact { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-secondary); }
+.fact b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 12px; color: var(--text-tertiary); }
+.add-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px auto; gap: var(--space-2); margin-top: var(--space-3); }
+
+/* ── Empty hero ────────────────────────────────────────────────────── */
+.hero { display: grid; place-items: center; min-height: 100%; text-align: center; }
+.hero-inner { max-width: 520px; }
+.hero-mark { width: 84px; height: 84px; margin: 0 auto var(--space-5); border-radius: 26px; background: var(--grad); box-shadow: 0 0 80px var(--glow-a); animation: float 6s ease-in-out infinite; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'%3E%3Crect width='84' height='84' rx='26'/%3E%3C/svg%3E"); }
+.hero h2 { font-size: 34px; font-weight: 650; letter-spacing: -.035em; margin-bottom: var(--space-3); }
+.hero p { color: var(--text-secondary); margin-bottom: var(--space-5); }
+.hero .head-actions { justify-content: center; }
+@keyframes float { 50% { transform: translateY(-8px) rotate(3deg); } }
+
+/* ── Suppliers radar ───────────────────────────────────────────────── */
+.radar-wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-3); }
+.radar { width: 100%; aspect-ratio: 1; max-height: 520px; display: block; margin: 0 auto; }
+.radar .ring { fill: none; stroke: var(--border-strong); stroke-width: .4; }
+.radar .axis { stroke: var(--border-subtle); stroke-width: .3; }
+.radar .ring-label { fill: var(--text-tertiary); font: 3.4px var(--mono); }
+.radar .sweep { fill: color-mix(in srgb, var(--accent) 14%, transparent); transform-origin: 0 0; animation: spin 6s linear infinite; }
+.radar .home { fill: var(--accent); filter: drop-shadow(0 0 3px var(--accent)); }
+.radar .sup { fill: var(--accent-2); filter: drop-shadow(0 0 2.5px var(--accent-2)); transform-box: fill-box; transform-origin: center; }
+.entering .radar .sup { animation: pop .6s var(--ease) both; }
+.radar .sup.match { fill: var(--k-product); filter: drop-shadow(0 0 3px var(--k-product)); }
+.radar .sup-label { fill: var(--text-secondary); font: 3.6px var(--font); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pop { from { transform: scale(0); } }
+.range-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px; align-items: center; gap: var(--space-3); }
+
+/* ── Structure (3D) ────────────────────────────────────────────────── */
+.view.stage-view { padding: 0; overflow: hidden; position: relative; animation: none; }
+.stage { position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 40%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%); }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.stage canvas.dragging { cursor: grabbing; }
+.stage canvas.pointing { cursor: pointer; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.labels span {
+  position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 99px;
+  font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-primary) 70%, transparent); border: 1px solid var(--border-subtle);
+  transform: translate(calc(var(--x, -999) * 1px - 50%), calc(var(--y, -999) * 1px - 100% - 14px));
+  opacity: 0; transition: opacity .25s;
+}
+.labels span.on { opacity: var(--o, 1); }
+.labels span.hot { border-color: var(--text-tertiary); z-index: 1; }
+.stage-top { position: absolute; top: var(--space-4); left: var(--space-4); right: var(--space-4); display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); pointer-events: none; }
+.stage-top > * { pointer-events: auto; }
+.glass { background: var(--bg-glass); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.stage-title { padding: var(--space-3) var(--space-4); }
+.stage-title h2 { font-size: 15px; font-weight: 650; }
+.stage-title p { font-size: 12px; color: var(--text-tertiary); }
+.stage-title .chips { margin-top: var(--space-2); }
+.stage-info { position: absolute; right: var(--space-4); top: var(--space-4); width: min(300px, calc(100% - 32px)); padding: var(--space-4); animation: rise .35s var(--ease); }
+.stage-info h3 { font-size: 15px; margin-bottom: var(--space-1); }
+.stage-info dl { display: grid; grid-template-columns: auto auto; gap: 4px var(--space-4); margin: var(--space-3) 0; font-size: 13px; }
+.stage-info dt { color: var(--text-tertiary); }
+.stage-info dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.stage-legend { position: absolute; left: var(--space-4); bottom: var(--space-4); padding: var(--space-2) var(--space-4); display: flex; gap: var(--space-4); flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+.stage-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.stage-hint { position: absolute; right: var(--space-4); bottom: var(--space-4); font-size: 12px; color: var(--text-tertiary); }
+
+/* ── Dialogs ───────────────────────────────────────────────────────── */
+dialog {
+  width: min(520px, calc(100vw - var(--space-6))); padding: var(--space-6);
+  background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  color: var(--text-primary); box-shadow: var(--shadow);
+}
+dialog[open] { animation: dialog-in .3s var(--ease); }
+dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.modal-title { font-size: 20px; font-weight: 650; letter-spacing: -.02em; margin-bottom: var(--space-1); }
+.modal-hint { font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-5); }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
+#motion-form:not([data-kind="levy"]) .only-levy { display: none; }
+.preview { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--bg-secondary); border: 1px solid var(--border-subtle); font-size: 13px; max-height: 220px; overflow-y: auto; }
+.preview:empty { display: none; }
+.preview h4 { margin: 0 0 var(--space-2); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-tertiary); }
+.preview .bad { color: var(--danger); }
+
+/* ── Identity door (GenosDB canonical, design guide §4.1) ──────────── */
+#identity-modal { width: min(440px, calc(100vw - var(--space-6))); text-align: center; }
+#identity-modal .modal-title { font-size: 26px; font-weight: 700; margin-bottom: var(--space-3); }
+.mnemonic-field { position: relative; }
+#mnemonic-input {
+  display: block; min-height: 45px; padding-right: 32px; overflow: hidden; resize: none;
+  background: none; font-family: var(--mono); font-size: 13px; text-align: left;
+}
+#mnemonic-input:focus { border-color: var(--border-strong); box-shadow: none; }
+#mnemonic-input[readonly] { color: var(--text-tertiary); background: var(--bg-primary); }
+.field-action { position: absolute; right: 6px; bottom: 6px; display: flex; padding: 5px; background: none; border: 0; color: var(--text-tertiary); cursor: pointer; }
+.field-action.inline { position: static; display: inline-flex; vertical-align: middle; }
+.field-action svg { width: 15px; height: 15px; }
+.field-action:hover { color: var(--text-primary); }
+.door-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.door-actions .btn { width: 100%; min-height: 45px; font-size: 14px; }
+.door-demo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.door-demo .btn { min-height: 38px; font-size: 13px; }
+.modal-warn { display: grid; place-items: center; min-height: 45px; margin: var(--space-2) 0 0; font-size: 13px; font-weight: 600; color: var(--warn); }
+.identity-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); text-align: left; font-size: 13px; }
+.identity-facts dt { color: var(--text-tertiary); }
+.identity-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.identity-facts code { font-family: var(--mono); font-size: 12px; color: var(--text-secondary); }
+
+/* ── Session chip and role tags (§4.2, §4.3) ───────────────────────── */
+.session-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; font-family: var(--mono); font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.session-chip:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.session-chip:empty { display: none; }
+.role-tag { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--role, var(--text-tertiary)); }
+.role-tag::before { content: "["; } .role-tag::after { content: "]"; }
+[data-role="user"] { --role: var(--ok); }
+[data-role="treasurer"], [data-role="secretary"], [data-role="officer"] { --role: var(--accent); }
+[data-role="president"] { --role: var(--accent-2); }
+[data-role="superadmin"] { --role: var(--violet); }
+[data-role="former"] { --role: var(--danger); }
+.signed-by { font-family: var(--mono); font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
+
+/* ── Team ──────────────────────────────────────────────────────────── */
+.engine { display: flex; align-items: center; gap: var(--space-3); }
+.engine::before { content: ""; flex: 0 0 9px; height: 9px; border-radius: 50%; background: var(--text-tertiary); }
+.engine.on::before { background: var(--ok); box-shadow: 0 0 12px var(--ok); animation: pulse 2.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+.ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
+.rung { padding: var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-secondary); }
+.rung .role-tag { display: block; margin-bottom: var(--space-1); }
+.rung p { font-size: 12px; color: var(--text-secondary); }
+.rung small { display: block; margin-top: var(--space-2); font-size: 11px; color: var(--text-tertiary); }
+.rung.me { border-color: color-mix(in srgb, var(--role, var(--accent)) 60%, transparent); }
+select.member-row { width: auto; min-height: 28px; padding: 0 var(--space-2); font-size: 12px; }
+
+/* ── Toasts (GenosDB canonical) ────────────────────────────────────── */
+.toast-stack { position: fixed; inset: auto; right: var(--space-5); bottom: calc(var(--band) + var(--space-4)); margin: 0; padding: 0; border: none; background: none; display: flex; flex-direction: column; gap: var(--space-3); overflow: visible; }
+.toast { display: flex; align-items: center; gap: var(--space-3); min-width: 280px; max-width: 380px; padding: 14px 18px; background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle); border-left: 3px solid var(--text-tertiary); border-radius: var(--radius-md); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; cursor: pointer; animation: toast-in .3s ease; transition: opacity .4s, transform .4s; }
+.toast-icon { flex: 0 0 18px; text-align: center; font-size: 18px; line-height: 1; color: var(--text-tertiary); }
+.toast-text { flex: 1; min-width: 0; }
+.toast.success { border-left-color: var(--ok); } .toast.success .toast-icon { color: var(--ok); }
+.toast.error { border-left-color: var(--danger); } .toast.error .toast-icon { color: var(--danger); }
+.toast.warning { border-left-color: var(--warn); } .toast.warning .toast-icon { color: var(--warn); }
+.toast:not(:last-child) { opacity: .6; }
+.toast.out { opacity: 0; transform: translateX(20px); }
+@keyframes toast-in { from { opacity: 0; transform: translateX(100%); } }
+
+.list-note { padding: 0 var(--space-4) var(--space-2); font-size: 12px; color: var(--text-tertiary); }
+.name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.name b { font-weight: 650; }
+
+/* ── Votes, statements, the board ──────────────────────────────────── */
+.motion { padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
+.motion:last-child { border-bottom: 0; }
+.motion-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.motion-head h4 { margin: 0; flex: 1; min-width: 200px; font-size: 14px; font-weight: 600; }
+.rule { font-size: 12px; color: var(--text-tertiary); }
+.tally { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); font-size: 12px; color: var(--text-secondary); }
+.tally .split { height: 8px; }
+.tally .threshold { position: relative; }
+.tally .threshold::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--at, 50) * 1%); width: 2px; border-radius: 2px; background: var(--text-primary); opacity: .55; }
+.ballot { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); font-size: 12px; }
+.ballot .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.ballot .seg button { min-height: 28px; padding: 0 var(--space-3); border: 0; background: none; color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; }
+.ballot .seg button + button { border-left: 1px solid var(--border-strong); }
+.ballot .seg button[aria-pressed="true"][data-choice="yes"] { color: var(--bg-primary); background: var(--s-yes); }
+.ballot .seg button[aria-pressed="true"][data-choice="no"] { color: var(--bg-primary); background: var(--s-no); }
+.ballot .seg button[aria-pressed="true"][data-choice="abstain"] { color: var(--bg-primary); background: var(--s-abstain); }
+.ballot .seg button:disabled { cursor: not-allowed; opacity: .5; }
+.minutes { white-space: pre-wrap; font-size: 13px; color: var(--text-secondary); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--bg-primary); border: 1px solid var(--border-subtle); }
+.disclaimer { font-size: 12px; color: var(--text-tertiary); }
+.notice h4 { margin: 0 0 var(--space-1); font-size: 14px; }
+.notice p { font-size: 13px; color: var(--text-secondary); white-space: pre-wrap; }
+.notice .meta { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-2); }
+.searchbox { display: flex; align-items: center; gap: var(--space-2); }
+.searchbox svg { width: 16px; height: 16px; color: var(--text-tertiary); }
+td.neg, .neg { color: var(--danger); }
+td.pos, .pos { color: var(--ok); }
+.group-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.group-checks label { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ── The building's facade, where WebGPU is missing ────────────────── */
+.facade { position: absolute; inset: 0; display: grid; place-items: center; overflow: auto; padding: 140px var(--space-6) 90px; }
+.facade .storeys { display: grid; gap: 6px; padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-secondary) 70%, transparent); }
+.facade .storey { display: grid; grid-template-columns: 34px repeat(var(--doors, 4), minmax(64px, 1fr)); gap: 6px; align-items: stretch; }
+.facade .storey > span { align-self: center; font-family: var(--mono); font-size: 11px; color: var(--text-tertiary); }
+.facade .unit { min-height: 54px; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, currentColor 55%, transparent); background: color-mix(in srgb, currentColor 14%, var(--bg-primary)); color: var(--s-none); font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; transition: transform .2s; }
+.facade .unit b { display: block; color: var(--text-primary); }
+.facade .unit small { color: var(--text-secondary); font-weight: 500; }
+.facade .unit:hover { transform: translateY(-2px); }
+.entering .facade .unit { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 25ms); }
+
+@media (max-width: 820px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .rail { order: 2; flex-direction: row; justify-content: space-around; padding: var(--space-1); border-right: 0; border-top: 1px solid var(--border-subtle); overflow-x: auto; }
+  .nav-btn[aria-current="page"]::before { left: 22%; right: 22%; top: -4px; bottom: auto; width: auto; height: 3px; }
+  .view.split-view { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 38vh) minmax(0, 1fr); }
+  .list-col { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
+  .radar-wrap { grid-template-columns: minmax(0, 1fr); }
+  .brand-sub { display: none; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <h1>dCondo</h1>
+      <span class="brand-sub" id="community-name"></span>
+    </div>
+    <div class="session">
+      <button class="icon-btn" id="invite-btn" title="Copy a link that opens this community on another device" aria-label="Copy invite link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+      </button>
+      <button class="icon-btn" id="settings-btn" title="Community settings" data-title="Community settings" aria-label="Community settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      <button class="session-chip" id="session-chip" title="Your identity" aria-label="Your identity"></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Views">
+      <button class="nav-btn" data-view="overview" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>Overview</span>
+      </button>
+      <button class="nav-btn" data-view="dwellings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/></svg>
+        <span>Dwellings</span>
+      </button>
+      <button class="nav-btn" data-view="treasury">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 6-7"/></svg>
+        <span>Treasury</span>
+      </button>
+      <button class="nav-btn" data-view="meetings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
+        <span>Meetings</span>
+      </button>
+      <button class="nav-btn" data-view="board">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>
+        <span>Board</span>
+      </button>
+      <button class="nav-btn" data-view="suppliers">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/></svg>
+        <span>Suppliers</span>
+      </button>
+      <button class="nav-btn" data-view="building">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+        <span>Building</span>
+      </button>
+      <button class="nav-btn" data-view="team">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>
+        <span>Team</span>
+      </button>
+    </nav>
+
+    <div class="main">
+      <main class="content" id="content">
+        <section class="view" id="view-overview"></section>
+
+        <section class="view split-view" id="view-dwellings" hidden>
+          <aside class="list-col">
+            <div class="list-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input id="dwelling-search" class="search" type="text" placeholder="Search dwellings and owners…" aria-label="Search dwellings" autocomplete="off">
+              <button class="icon-btn" id="new-dwelling-btn" title="New dwelling" data-title="New dwelling" aria-label="New dwelling">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+            </div>
+            <div class="chips" id="group-chips"></div>
+            <p class="list-note" id="dwellings-total"></p>
+            <ul class="item-list" id="dwelling-list"></ul>
+            <div id="dwellings-peek"></div>
+          </aside>
+          <div class="detail" id="dwelling-detail"></div>
+        </section>
+
+        <section class="view" id="view-treasury" hidden></section>
+        <section class="view" id="view-meetings" hidden></section>
+        <section class="view" id="view-board" hidden></section>
+        <section class="view" id="view-suppliers" hidden></section>
+        <section class="view" id="view-team" hidden></section>
+
+        <section class="view stage-view" id="view-building" hidden>
+          <div class="stage" id="stage">
+            <canvas id="gpu" aria-label="The building in 3D"></canvas>
+            <div class="labels" id="labels"></div>
+            <div class="facade" id="facade" hidden></div>
+          </div>
+          <div class="stage-top">
+            <div class="stage-title glass">
+              <h2>The building</h2>
+              <p id="stage-sub">Every dwelling, by storey</p>
+              <div class="chips" id="building-chips"></div>
+            </div>
+          </div>
+          <div class="stage-info glass" id="building-info" hidden></div>
+          <div class="stage-legend glass" id="building-legend"></div>
+          <p class="stage-hint" id="stage-hint"></p>
+        </section>
+      </main>
+
+      <footer class="statusbar">
+        <span id="status-left" class="mono"></span>
+        <span id="presence" class="presence">0 peers</span>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<!-- The identity door (GenosDB design guide §4.1). Dismissible: a guest reads the whole community.
+     Demo only: the three one-click identities are the ecosystem's public, throwaway ones (§4.5).
+     A real community ships no mnemonic: it sets SUPERADMIN to its administrator's address at build time. -->
+<dialog id="identity-modal">
+  <h2 class="modal-title">dCondo</h2>
+  <p class="modal-hint" id="door-hint"></p>
+  <dl class="identity-facts" id="identity-facts" hidden>
+    <dt>address</dt>
+    <dd><code id="identity-addr"></code>
+      <button type="button" id="identity-copy" class="field-action inline" title="Copy your full address" aria-label="Copy your full address">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+    </dd>
+    <dt>role</dt><dd id="identity-role"></dd>
+    <dt>unlocked by</dt><dd id="identity-unlock"></dd>
+    <dt>passkey on this browser</dt><dd id="identity-passkey"></dd>
+  </dl>
+  <div class="mnemonic-field" id="mnemonic-field">
+    <textarea id="mnemonic-input" rows="1" placeholder="Enter your 12-word mnemonic phrase to log in or recover…" aria-label="Mnemonic phrase"></textarea>
+    <button type="button" id="mnemonic-clip" class="field-action" title="Copy phrase" aria-label="Copy phrase" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    </button>
+  </div>
+  <div class="door-actions">
+    <button class="btn primary" id="generate-btn">Generate new identity</button>
+    <button class="btn primary" id="login-btn">Login with mnemonic</button>
+    <button class="btn primary" id="passkey-protect-btn" hidden>Protect with passkey</button>
+    <button class="btn" id="passkey-login-btn" hidden>Login with passkey</button>
+    <div class="door-demo" id="door-demo">
+      <button class="btn ghost" data-demo="admin">🛡️ Administrator (demo)</button>
+      <button class="btn ghost" data-demo="alice">👩‍🦰 Alice (demo)</button>
+      <button class="btn ghost" data-demo="bob">👨‍🦱 Bob (demo)</button>
+    </div>
+    <button class="btn ghost" id="identity-logout-btn" hidden>Logout</button>
+  </div>
+  <p class="modal-warn" id="phrase-warning" hidden>Save this phrase. There is no reset.</p>
+</dialog>
+
+<!-- Dwelling -->
+<dialog id="dwelling-modal">
+  <form method="dialog" id="dwelling-form">
+    <h2 class="modal-title" id="dwelling-modal-title">New dwelling</h2>
+    <p class="modal-hint">Its share of the building decides its fees and the weight of its vote.</p>
+    <div class="fields">
+      <label class="field">Code<input type="text" name="code" required maxlength="12" placeholder="3A"></label>
+      <label class="field">Use
+        <select name="use"><option value="flat">Flat</option><option value="shop">Shop</option></select>
+      </label>
+      <label class="field">Storey (0 = ground)<input type="number" name="floor" min="0" max="60" step="1" value="1" required></label>
+      <label class="field">Door<input type="text" name="door" maxlength="6" required></label>
+      <label class="field">Share of the building (%)<input type="number" name="coef" min="0.01" max="100" step="0.01" required></label>
+      <label class="field">Owner's name<input type="text" name="holderName" maxlength="60"></label>
+      <div class="field wide">Cost groups<div class="group-checks" id="dwelling-groups"></div></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Payment -->
+<dialog id="payment-modal">
+  <form method="dialog" id="payment-form">
+    <h2 class="modal-title">Record a payment</h2>
+    <p class="modal-hint">Money received from an owner. It is signed by you and counted on every device.</p>
+    <div class="fields">
+      <label class="field wide">Dwelling<select name="dwelling" required></select></label>
+      <label class="field">Amount (€)<input type="number" name="amount" min="0.01" step="0.01" required></label>
+      <label class="field">Date<input type="date" name="date" required></label>
+      <label class="field wide">Method
+        <select name="method"><option value="transfer">Bank transfer</option><option value="debit">Direct debit</option><option value="cash">Cash</option></select>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Record payment</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Expense -->
+<dialog id="expense-modal">
+  <form method="dialog" id="expense-form">
+    <h2 class="modal-title">Record an expense</h2>
+    <p class="modal-hint">Charged to the budget of one cost group.</p>
+    <div class="fields">
+      <label class="field">Cost group<select name="group" required></select></label>
+      <label class="field">Category<input type="text" name="category" required maxlength="40" placeholder="Cleaning"></label>
+      <label class="field">Paid to<input type="text" name="payee" maxlength="60"></label>
+      <label class="field">Amount (€)<input type="number" name="amount" min="0.01" step="0.01" required></label>
+      <label class="field">Date<input type="date" name="date" required></label>
+      <label class="field">Note<input type="text" name="note" maxlength="80"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Record expense</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Meeting -->
+<dialog id="meeting-modal">
+  <form method="dialog" id="meeting-form">
+    <h2 class="modal-title">Call a meeting</h2>
+    <p class="modal-hint">Its motions can be voted here before and during the meeting.</p>
+    <div class="fields">
+      <label class="field wide">Title<input type="text" name="title" required maxlength="80"></label>
+      <label class="field">Kind
+        <select name="kind"><option value="ordinary">Ordinary</option><option value="extraordinary">Extraordinary</option></select>
+      </label>
+      <label class="field">Date<input type="date" name="date" required></label>
+      <label class="field wide">Place<input type="text" name="place" maxlength="80"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Call meeting</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Motion -->
+<dialog id="motion-form-modal">
+  <form method="dialog" id="motion-form" data-kind="other">
+    <h2 class="modal-title">New motion</h2>
+    <p class="modal-hint">The majority it needs is the law's, by the kind of decision.</p>
+    <div class="fields">
+      <label class="field wide">Title<input type="text" name="title" required maxlength="100"></label>
+      <label class="field wide">Majority<select name="rule"></select></label>
+      <label class="field wide">Kind
+        <select name="kind"><option value="other">A decision</option><option value="levy">A levy on the owners</option></select>
+      </label>
+      <label class="field only-levy">Amount (€)<input type="number" name="amount" min="1" step="1" value="6000"></label>
+      <label class="field only-levy">Instalments<input type="number" name="installments" min="1" max="24" step="1" value="6"></label>
+      <label class="field only-levy">Cost group<select name="group"></select></label>
+      <label class="field only-levy">First instalment<input type="month" name="start"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Add motion</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Notice, incident, minutes -->
+<dialog id="notice-modal">
+  <form method="dialog" id="notice-form">
+    <h2 class="modal-title">Post a notice</h2>
+    <p class="modal-hint">Every neighbour sees it, signed by you.</p>
+    <div class="fields">
+      <label class="field wide">Title<input type="text" name="title" required maxlength="80"></label>
+      <label class="field wide">Text<textarea name="body" rows="4" required maxlength="800"></textarea></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Post</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="incident-modal">
+  <form method="dialog" id="incident-form">
+    <h2 class="modal-title">Report an incident</h2>
+    <p class="modal-hint">Something broken in the common areas. An officer follows it up.</p>
+    <div class="fields">
+      <label class="field wide">What happened<input type="text" name="title" required maxlength="80"></label>
+      <label class="field">Where<input type="text" name="area" required maxlength="40" placeholder="Lift"></label>
+      <label class="field">Details<input type="text" name="detail" maxlength="160"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Report</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="minutes-modal">
+  <form method="dialog" id="minutes-form">
+    <h2 class="modal-title">Minutes</h2>
+    <p class="modal-hint">What the meeting decided, in the secretary's words.</p>
+    <div class="fields">
+      <label class="field wide">Text<textarea name="text" rows="8" required maxlength="4000"></textarea></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Save minutes</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Settings -->
+<dialog id="settings-modal">
+  <form method="dialog" id="settings-form">
+    <h2 class="modal-title">Community</h2>
+    <p class="modal-hint">The year sets which months are charged; the location centres the supplier search.</p>
+    <div class="fields">
+      <label class="field wide">Name<input type="text" name="name" required maxlength="60"></label>
+      <label class="field wide">Address<input type="text" name="address" maxlength="80"></label>
+      <label class="field">Year starts<input type="month" name="yearStart" required></label>
+      <label class="field">Cash at its start (€)<input type="number" name="opening" step="0.01"></label>
+      <label class="field wide">City<input type="text" name="city" maxlength="40"></label>
+      <label class="field">Latitude<input type="number" name="latitude" step="any" min="-90" max="90"></label>
+      <label class="field">Longitude<input type="number" name="longitude" step="any" min="-180" max="180"></label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Confirm -->
+<dialog id="confirm-modal">
+  <h2 class="modal-title" id="confirm-title"></h2>
+  <p class="modal-hint" id="confirm-text"></p>
+  <form method="dialog" class="modal-actions">
+    <button value="cancel" class="btn ghost">Cancel</button>
+    <button value="ok" id="confirm-ok" class="btn danger"></button>
+  </form>
+</dialog>
+
+<div id="toasts" class="toast-stack" role="status" aria-live="polite" popover="manual"></div>
+
+<script type="module">
+/*
+ * dCondo — a homeowners' association on GenosDB, in one file.
+ *
+ * GenosDB methods demonstrated:
+ *   gdb(room, { rtc: true, sm })      one room per community (?room=), every device a full replica
+ *   db.map({}, callback)              one realtime subscription for the life of the page → the model
+ *   db.map({ query, field, order })   one-shot queries:
+ *       $text $like $or              dwellings and owners, notices
+ *       $between + field/order       payments and expenses by period, newest first
+ *       $in                          expenses by cost group, suppliers by trade
+ *       $gt $lte                     meetings to come and meetings held
+ *       $edge                        the dwellings of a cost group: group → member → dwelling
+ *       $near                        suppliers within a radius of the building
+ *   db.put / db.remove                every write a whole value
+ *   db.link / db.unlink               cost groups as a graph
+ *   db.room 'peer:join' / 'peer:leave'  presence
+ *   sm: { superAdmins, customRoles, governanceRules }   the constitution: who may sign what
+ *   db.sm identity door                mnemonic, passkey, the session state as the only source of truth
+ *   db.sm.assignRole                   the administrator signs each office; governance onboards residents by time
+ *   db.sm.executeWithPermission(verb)  the community's own verbs, checked before each action
+ *
+ * Money is never a balance anyone stores: charges are derived from the budgets and the shares,
+ * payments are signed facts, and every balance is computed from both, in whole cents.
+ *
+ * Authority is never a field anyone can write. Every node lives under its author's address
+ * (`0x…:kind:id`), which every peer enforces: only its author may write it. A fact counts only
+ * when its author's role carries its verb — and a ballot only when its author holds the dwelling.
+ */
+import { gdb } from 'https://cdn.jsdelivr.net/npm/genosdb@0.39.0/dist/index.min.js'
+
+// ── The constitution: identical on every peer, never read from the graph or the URL ──
+/**
+ * Canonical demo identities of the GenosDB ecosystem (design guide §4.5): public and
+ * throwaway, so any two windows can sign in with one click and already know each other.
+ * DEMO ONLY — a real community ships no mnemonic: SUPERADMIN.address becomes its
+ * administrator's address at build time, and the demo buttons go with it.
+ */
+const SUPERADMIN = {
+  name: 'Superadmin', emoji: '🛡️',
+  mnemonic: 'panic now afford carbon donate lecture drift excite collect essay stuff prosper',
+  address: '0xbfDe0eCEC5332Fd86D2570085571D6051Df098dA'
+}
+const ALICE = {
+  name: 'Alice', emoji: '👩‍🦰',
+  mnemonic: 'prosper fossil kitten crisp view spread jeans shield prosper myself awake usage',
+  address: '0x3546D4BA0ac3bfDea3F1511F82a078DDdb3F4931'
+}
+const BOB = {
+  name: 'Bob', emoji: '👨‍🦱',
+  mnemonic: 'salmon grant recall neutral banner glow pluck divert cactus theory rally ship captain shaft cactus',
+  address: '0x8089C0480139d85D82c1E20eeF08a77EF8cD7DEC'
+}
+/** The community's administrator: the root of trust, the only signer of offices and master data. */
+const ADMIN = SUPERADMIN.address
+
+/**
+ * The roles, as the community's offices. The engine enforces `write`, `link` and `delete` on
+ * every peer; the other verbs are the community's own, and the model honours a fact only when
+ * its author's role carries the verb behind it (`verbOf`).
+ *
+ * The treasurer and the secretary are lateral; the president holds both. A resident votes for
+ * the dwellings they hold, posts on the board and asks to be linked to a dwelling. `former` is
+ * someone revoked: no verb, no `write`, so every peer refuses whatever they sign next.
+ *
+ * Every peer judges an op by its author's role as that peer holds it, so a device that syncs
+ * after a revoke would refuse everything the revoked person ever signed. Before any role change
+ * takes a verb away, the administrator seals what that person signed under it (`seal`): an
+ * administrator-signed copy of each fact, under its own id, that the books count in its place.
+ * For the same reason an office carries no expiry: a role that expired by itself would take the
+ * treasurer's payments with it, unsealed. Its term is shown, and the office is rotated by hand.
+ */
+const ROLES = {
+  superadmin: { can: ['assignRole', 'delete', 'manage'], inherits: ['president'] },
+  president: { can: [], inherits: ['treasurer', 'secretary'] },
+  treasurer: { can: ['treasury'], inherits: ['officer'] },
+  secretary: { can: ['minutes'], inherits: ['officer'] },
+  officer: { can: ['resolve'], inherits: ['user'] },
+  user: { can: ['write', 'link', 'sync', 'vote', 'post', 'request'], inherits: ['guest'] },
+  former: { can: [], inherits: ['guest'] },
+  guest: { can: ['read', 'sync'] }
+}
+
+/**
+ * Governance: what rules do better than a person, and nothing more. A newcomer becomes a
+ * resident once the engine has watched its node, unchanged, for eight seconds — the one condition
+ * no modified client can forge. Offices are not earned: every field a user writes on its own node
+ * is self-declared, so a rule on it would be self-promotion. The administrator signs them by
+ * hand, and no rule matches their labels, so the engine never overwrites that decision.
+ */
+const GOVERNANCE_RULES = [
+  { if: { role: 'guest' }, offsetTimestamp: 8000, then: { assignRole: 'user' } }
+]
+
+/**
+ * Majorities, modelled on Spain's Horizontal Property Act (Law 49/1960, arts. 16–17): each counts
+ * dwellings and shares at once, and a motion passes only when both clear it. One dwelling is one
+ * vote here; the law counts owners, and counts absent owners who do not object within 30 days
+ * (art. 17.8) — neither is modelled. dCondo supports the minutes; it does not replace them.
+ */
+const RULES = {
+  secondCall: { label: 'Majority of those present', article: 'art. 17.7, second call', passes: t => t.yes > t.present / 2 && t.yesShare > t.presentShare / 2, need: t => [t.present / 2, t.presentShare / 2], of: 'present' },
+  majority: { label: 'Majority of all owners and shares', article: 'art. 17.7 first call; 17.2', passes: t => t.yes > t.total / 2 && t.yesShare > t.totalShare / 2, need: t => [t.total / 2, t.totalShare / 2], of: 'total' },
+  oneThird: { label: 'One third of owners and shares', article: 'art. 17.1', passes: t => t.yes >= t.total / 3 && t.yesShare >= t.totalShare / 3, need: t => [t.total / 3, t.totalShare / 3], of: 'total' },
+  threeFifths: { label: 'Three fifths of owners and shares', article: 'art. 17.3, 17.4', passes: t => t.yes >= t.total * 3 / 5 && t.yesShare >= t.totalShare * 3 / 5, need: t => [t.total * 3 / 5, t.totalShare * 3 / 5], of: 'total' },
+  unanimous: { label: 'Unanimity', article: 'art. 17.6', passes: t => t.yes === t.total && t.yesShare === t.totalShare, need: t => [t.total, t.totalShare], of: 'total' }
+}
+
+// ── Room: one graph per community ────────────────────────────────────────────
+const params = new URLSearchParams(location.search)
+const room = params.get('room') ?? localStorage.getItem('dcondo.room') ?? crypto.randomUUID().slice(0, 8)
+if (!params.get('room')) { params.set('room', room); history.replaceState(null, '', `?${params}`) }
+localStorage.setItem('dcondo.room', room)
+
+const db = await gdb(`dcondo-${room}`, {
+  rtc: true,
+  sm: { superAdmins: [ADMIN], customRoles: ROLES, governanceRules: GOVERNANCE_RULES }
+})
+
+// ── Authority, as every peer reads it ────────────────────────────────────────
+const sameAddress = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
+/** Mirrors the engine's own check: a role carries a verb directly or through what it inherits. */
+const can = (role, verb, seen = new Set()) => {
+  const def = ROLES[role]
+  if (!def || seen.has(role)) return false
+  seen.add(role)
+  return def.can.includes(verb) || (def.inherits ?? []).some(parent => can(parent, verb, seen))
+}
+/** The author every peer verified: the address an id lives under (`0x…:`). */
+const idOwner = id => /^(0x[0-9a-fA-F]{40}):/.exec(id)?.[1] ?? null
+/** A node's author, when its id and its value agree on it. */
+const authorOf = (id, value) => {
+  const owner = idOwner(id)
+  return owner && (!value?.owner || sameAddress(value.owner, owner)) ? owner : null
+}
+/** The verb a fact needs from its author. */
+const verbOf = value => {
+  switch (value?.type) {
+    case 'settings': case 'dwelling': case 'group': case 'member': case 'budget': case 'supplier': case 'term': return 'manage'
+    case 'payment': case 'expense': return 'treasury'
+    case 'meeting': case 'motion': case 'close': case 'minutes': return 'minutes'
+    case 'ballot': return 'vote'
+    case 'notice': case 'incident': return 'post'
+    case 'status': return 'resolve'
+    case 'seal': return 'assignRole'
+    default: return null
+  }
+}
+/** Where a node lives: under its author's address. */
+const ownId = (kind, key = shortId()) => `${me()}:${kind}:${key}`
+const me = () => db.sm.getActiveEthAddress()
+const lastPart = id => id.split(':').pop()
+
+const ROLE_LABEL = { superadmin: 'administrator', president: 'president', treasurer: 'treasurer', secretary: 'secretary', officer: 'officer', user: 'resident', former: 'revoked', guest: 'guest' }
+/** The role a verb asks for, named for the title of a control that is locked. */
+const VERB_ROLE = { manage: 'administrator', assignRole: 'administrator', treasury: 'treasurer', minutes: 'secretary', resolve: 'officer', vote: 'resident', post: 'resident', request: 'resident' }
+const VERB_TEXT = {
+  manage: 'Managing the community', assignRole: 'Assigning offices', treasury: 'Recording money', minutes: 'Running meetings',
+  resolve: 'Updating incidents', vote: 'Voting', post: 'Posting on the board', request: 'Asking for a dwelling'
+}
+const OFFICES = ['president', 'treasurer', 'secretary']
+
+// ── Small helpers ────────────────────────────────────────────────────────────
+const $ = (selector, root = document) => root.querySelector(selector)
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** Builds an element; `text` sets textContent, `on*` adds listeners, `vars` sets CSS custom properties. */
+const make = ns => (tag, attrs = {}, ...kids) => {
+  const el = ns ? document.createElementNS(ns, tag) : document.createElement(tag)
+  for (const [key, value] of Object.entries(attrs ?? {})) {
+    if (value == null || value === false) continue
+    if (key === 'text') el.textContent = value
+    else if (key === 'vars') { for (const [name, v] of Object.entries(value)) if (v != null) el.style.setProperty(`--${name}`, v) }
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value)
+    else el.setAttribute(key, value === true ? '' : value)
+  }
+  el.append(...kids.flat(Infinity).filter(kid => kid != null && kid !== false))
+  return el
+}
+const h = make(null)
+const s = make(SVG_NS)
+
+const DAY = 864e5
+const LOCALE = 'en-GB'
+const monthKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
+const DEFAULT_SETTINGS = { name: 'My community', address: '', city: 'Madrid', location: { latitude: 40.4168, longitude: -3.7038 }, yearStart: `${new Date().getFullYear()}-01`, openingCents: 0 }
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+const moneyFmt = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
+const money0Fmt = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const numFmt = new Intl.NumberFormat('en-IE', { maximumFractionDigits: 2 })
+const pctFmt = new Intl.NumberFormat('en-IE', { style: 'percent', maximumFractionDigits: 1 })
+/** Money is kept in whole cents; these show it in euros. */
+const money = cents => moneyFmt.format((cents || 0) / 100)
+const money0 = cents => money0Fmt.format((cents || 0) / 100)
+const toCents = euros => Math.round(Number(euros) * 100)
+const num = v => numFmt.format(Math.abs(v) < 1e-9 ? 0 : v)
+const pct = basisPoints => `${numFmt.format(basisPoints / 100)} %`
+const startOfDay = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime() }
+const fmtDate = ms => new Date(ms).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })
+const relDays = ms => {
+  const days = Math.round((startOfDay(ms) - startOfDay(Date.now())) / DAY)
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : days > 0 ? `in ${days} days` : days === -1 ? 'yesterday' : `${-days} days ago`
+}
+const isoDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const push = (map, key, value) => (map.get(key) ?? map.set(key, []).get(key)).push(value)
+const add = (map, key, value) => map.set(key, (map.get(key) ?? 0) + value)
+const shortId = () => crypto.randomUUID().slice(0, 8)
+
+/** Great-circle distance in km. */
+const haversine = (a, b) => {
+  const rad = Math.PI / 180, dLat = (b.latitude - a.latitude) * rad, dLon = (b.longitude - a.longitude) * rad
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2
+  return 12742 * Math.asin(Math.sqrt(x))
+}
+
+/** One-shot GenosDB read: resolves to the result nodes. */
+const query = async options => (await db.map({ ...options, realtime: false })).results ?? []
+
+/** The query behind a panel, shown on demand. */
+const openPeeks = new Set()
+const peek = (options, label = 'GenosDB query') => {
+  const key = `${ui.view}:${label}`
+  const details = h('details', { class: 'peek', open: openPeeks.has(key) }, h('summary', { text: label }), h('pre', { text: JSON.stringify(options, null, 2) }))
+  details.addEventListener('toggle', () => details.open ? openPeeks.add(key) : openPeeks.delete(key))
+  return details
+}
+
+// ── Toast & confirm (GenosDB canonical) ──────────────────────────────────────
+const toastsEl = $('#toasts')
+const TOAST_ICONS = { info: 'ⓘ', success: '✓', error: '✕', warning: '!' }
+const dropToast = node => {
+  node.classList.add('out')
+  setTimeout(() => { node.remove(); if (!toastsEl.children.length && toastsEl.matches(':popover-open')) toastsEl.hidePopover() }, 400)
+}
+/** @param {string} message @param {'info'|'success'|'error'|'warning'} [kind] */
+const toast = (message, kind = 'info') => {
+  const node = h('div', { class: `toast ${kind}`, onclick: () => dropToast(node) },
+    h('span', { class: 'toast-icon', 'aria-hidden': 'true', text: TOAST_ICONS[kind] ?? TOAST_ICONS.info }),
+    h('span', { class: 'toast-text', text: message }))
+  if (!toastsEl.matches(':popover-open')) toastsEl.showPopover()
+  toastsEl.append(node)
+  while (toastsEl.children.length > 3) toastsEl.firstElementChild.remove()
+  setTimeout(() => node.isConnected && dropToast(node), kind === 'error' ? 6000 : 3200)
+}
+/** @returns {Promise<boolean>} */
+const confirmAction = ({ title, body, confirmLabel }) => new Promise(resolve => {
+  const modal = $('#confirm-modal')
+  $('#confirm-title').textContent = title
+  $('#confirm-text').textContent = body
+  $('#confirm-ok').textContent = confirmLabel
+  modal.addEventListener('close', () => resolve(modal.returnValue === 'ok'), { once: true })
+  modal.returnValue = ''
+  modal.showModal()
+})
+/** Opens a form dialog; resolves to its fields, or null when cancelled. */
+const openForm = (modal, setup) => new Promise(resolve => {
+  const form = modal.querySelector('form')
+  form.reset()
+  setup?.(form)
+  modal.addEventListener('close', () => resolve(modal.returnValue === 'ok' ? Object.fromEntries(new FormData(form)) : null), { once: true })
+  modal.returnValue = ''
+  modal.showModal()
+})
+
+// ── Identity: the door, the session chip, and the gate on every control ──────
+/** The session as the Security Manager last reported it — never tracked anywhere else. */
+const session = { active: false, address: null }
+const PASSKEYS_AVAILABLE = isSecureContext && !!window.PublicKeyCredential && !/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)
+const DOOR_HINT = 'A homeowners\' association whose books live on its neighbours\' devices. Sign in to take part — or close this to look around.'
+const DEMO = { admin: SUPERADMIN, alice: ALICE, bob: BOB }
+const door = {
+  modal: $('#identity-modal'), hint: $('#door-hint'), facts: $('#identity-facts'), addr: $('#identity-addr'),
+  role: $('#identity-role'), unlock: $('#identity-unlock'), passkey: $('#identity-passkey'),
+  field: $('#mnemonic-field'), mnemonic: $('#mnemonic-input'), clip: $('#mnemonic-clip'),
+  generate: $('#generate-btn'), login: $('#login-btn'), protect: $('#passkey-protect-btn'),
+  passkeyLogin: $('#passkey-login-btn'), demo: $('#door-demo'), logout: $('#identity-logout-btn'), warning: $('#phrase-warning')
+}
+const chip = $('#session-chip')
+const show = (el, visible) => { el.hidden = !visible }
+const openDoor = () => { if (!door.modal.open) door.modal.showModal() }
+
+/** The role every peer agrees on, from the graph — not the one this client believes. */
+const myRole = () => session.active ? (model?.roleOf(session.address) ?? (sameAddress(session.address, ADMIN) ? 'superadmin' : 'guest')) : 'guest'
+const allowed = verb => session.active && can(myRole(), verb)
+const roleName = role => ROLE_LABEL[role] ?? role
+const lockTitle = verb => session.active
+  ? `${VERB_TEXT[verb]} needs the ${VERB_ROLE[verb]} role — you are ${roleName(myRole())}`
+  : `${VERB_TEXT[verb]} needs an identity — sign in first`
+/** Gate by degrees: a locked control stays visible and names its price; signed out, it opens the door. */
+const gate = (verb, attrs) => allowed(verb) ? attrs
+  : session.active ? { ...attrs, disabled: true, title: lockTitle(verb) }
+  : { ...attrs, title: lockTitle(verb), onclick: openDoor }
+const roleTag = role => h('span', { class: 'role-tag', 'data-role': role, text: roleName(role) })
+const signedBy = address => h('span', { class: 'signed-by', title: address, text: address ? db.sm.abbrAddr(address) : '—' })
+
+const autoGrow = () => {
+  const field = door.mnemonic
+  field.style.height = 'auto'
+  field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`
+}
+const syncClip = () => show(door.clip, !!door.mnemonic.value.trim() && door.mnemonic.readOnly)
+
+/** Draws both phases of the door from the state object alone: no flags, nothing remembered. */
+const renderDoor = state => {
+  const { isActive, activeAddress, hasVolatileIdentity, hasWebAuthnHardwareRegistration, isWebAuthnProtected } = state
+  const onboarding = hasVolatileIdentity && !isActive
+  show(door.field, !isActive)
+  show(door.facts, isActive)
+  show(door.generate, !onboarding && !isActive)
+  show(door.login, !isActive)
+  show(door.protect, PASSKEYS_AVAILABLE && !isWebAuthnProtected && (onboarding || (isActive && hasVolatileIdentity)))
+  show(door.passkeyLogin, !onboarding && !isActive && PASSKEYS_AVAILABLE && hasWebAuthnHardwareRegistration)
+  show(door.demo, !onboarding && !isActive)
+  show(door.logout, isActive)
+  show(door.warning, onboarding)
+  door.hint.textContent = isActive ? 'Your identity: a key pair on this device. Everything you do in the community is signed with it.' : DOOR_HINT
+  if (isActive) {
+    door.addr.textContent = db.sm.abbrAddr(activeAddress)
+    door.role.replaceChildren(roleTag(myRole()))
+    door.unlock.textContent = isWebAuthnProtected ? 'passkey' : 'mnemonic — the session ends with the tab; a passkey keeps it'
+    door.passkey.textContent = hasWebAuthnHardwareRegistration ? 'yes' : 'no'
+  }
+  door.mnemonic.readOnly = onboarding
+  // The phrase is the Security Manager's to hand over — the app never keeps a copy.
+  if (onboarding) door.mnemonic.value = db.sm.getMnemonicForDisplayAfterRegistrationOrRecovery() ?? door.mnemonic.value
+  else if (isActive || document.activeElement !== door.mnemonic) door.mnemonic.value = ''
+  syncClip()
+  autoGrow()
+}
+
+/** The chip, top-right: abbreviated address and the role the graph agrees on. */
+const renderChip = () => {
+  if (!session.active) return chip.replaceChildren()
+  chip.replaceChildren(h('span', { text: db.sm.abbrAddr(session.address) }), roleTag(myRole()))
+  if (door.modal.open && !door.facts.hidden) door.role.replaceChildren(roleTag(myRole()))
+}
+
+door.modal.addEventListener('click', event => { if (event.target === door.modal) door.modal.close() })
+door.mnemonic.addEventListener('input', () => { syncClip(); autoGrow() })
+door.clip.addEventListener('click', async () => { await navigator.clipboard.writeText(door.mnemonic.value.trim()); toast('Phrase copied', 'success') })
+$('#identity-copy').addEventListener('click', async () => { await navigator.clipboard.writeText(session.address ?? ''); toast('Address copied', 'success') })
+door.generate.addEventListener('click', async () => {
+  if (!await db.sm.startNewUserRegistration()) return toast('Could not generate an identity', 'error')
+  toast('Identity generated — save the phrase before you leave', 'success')
+})
+const loginWith = async mnemonic => {
+  if (!mnemonic) return toast('Paste a mnemonic phrase first', 'error')
+  try { await db.sm.loginOrRecoverUserWithMnemonic(mnemonic) } catch { toast('That mnemonic is not valid', 'error') }
+}
+door.login.addEventListener('click', () => loginWith(door.mnemonic.value.trim()))
+door.demo.addEventListener('click', event => { const who = DEMO[event.target.closest('[data-demo]')?.dataset.demo]; if (who) loginWith(who.mnemonic) })
+door.protect.addEventListener('click', async () => {
+  try { if (!await db.sm.protectCurrentIdentityWithWebAuthn()) toast('No passkey: cancelled, or this authenticator cannot keep a key (no PRF). The phrase still signs you in.', 'error') }
+  catch { toast('Could not register the passkey', 'error') }
+})
+door.passkeyLogin.addEventListener('click', async () => {
+  try { if (!await db.sm.loginCurrentUserWithWebAuthn()) toast('Passkey login cancelled', 'error') }
+  catch { toast('Could not sign in with the passkey', 'error') }
+})
+door.logout.addEventListener('click', () => db.sm.clearSecurity())
+chip.addEventListener('click', openDoor)
+
+// ── The model: one subscription, derived once a frame ────────────────────────
+const store = new Map()
+let model = null
+let dirty = false
+
+const markDirty = () => {
+  if (dirty) return
+  dirty = true
+  requestAnimationFrame(() => {
+    dirty = false
+    model = derive()
+    renderActive()
+  })
+}
+
+db.map({}, ({ id, value, action }) => {
+  if (action === 'removed' || value == null) store.delete(id)
+  else store.set(id, value)
+  markDirty()
+})
+
+const SETTINGS_ID = `${ADMIN}:settings`
+/** The earliest of two signed events about one thing: whoever did it first did it. */
+const firstOf = (map, key, node) => { const seen = map.get(key); if (!seen || node.at < seen.at) map.set(key, node) }
+/** The latest of several signed observations of one thing. */
+const latestOf = (map, key, node) => { const seen = map.get(key); if (!seen || node.at > seen.at) map.set(key, node) }
+
+/** The community's year: twelve months from `yearStart` ('YYYY-MM'). */
+const monthsOf = yearStart => {
+  const [year, month] = (yearStart ?? DEFAULT_SETTINGS.yearStart).split('-').map(Number)
+  return Array.from({ length: 12 }, (_, i) => {
+    const start = new Date(year, month - 1 + i, 1).getTime()
+    return { index: i, start, key: monthKey(start), label: new Date(start).toLocaleDateString(LOCALE, { month: 'short', year: '2-digit' }) }
+  })
+}
+
+/** A vote's counts: dwellings and shares (basis points), cast and in total. */
+const tallyOf = (votes, dwellings) => {
+  const t = { yes: 0, no: 0, abstain: 0, yesShare: 0, noShare: 0, abstainShare: 0, present: 0, presentShare: 0, total: dwellings.size, totalShare: 0 }
+  for (const dwelling of dwellings.values()) t.totalShare += dwelling.coef
+  for (const [dwellingId, vote] of Object.entries(votes)) {
+    const dwelling = dwellings.get(dwellingId)
+    if (!dwelling || !(vote?.choice in { yes: 1, no: 1, abstain: 1 })) continue
+    t[vote.choice]++
+    t[`${vote.choice}Share`] += dwelling.coef
+    t.present++
+    t.presentShare += dwelling.coef
+  }
+  return t
+}
+
+/** Everything the views show, computed from the replica — and only from what its authors could sign. */
+const derive = () => {
+  // Roles first: every other fact is judged against them.
+  const userNodes = new Map()
+  for (const [id, value] of store) if (id.startsWith('user:') && value) userNodes.set(id.slice(5).toLowerCase(), { ...value, address: id.slice(5) })
+  const roleOf = address => {
+    if (!address) return 'guest'
+    if (sameAddress(address, ADMIN)) return 'superadmin'
+    const value = userNodes.get(address.toLowerCase())
+    if (!value?.role) return 'guest'
+    return value.expiresAt && new Date(value.expiresAt).getTime() < Date.now() ? 'guest' : value.role
+  }
+  const honoured = (id, value) => {
+    const author = authorOf(id, value), verb = verbOf(value)
+    return author && verb && can(roleOf(author), verb) ? author : null
+  }
+
+  // Seals: what the administrator attested someone signed, counted in place of the original
+  const sealed = new Map()
+  for (const [id, value] of store) {
+    if (value?.type !== 'seal' || !honoured(id, value) || authorOf(value.fact, value.value) !== value.author) continue
+    sealed.set(value.fact, { value: value.value, author: value.author })
+  }
+  const facts = [...sealed].map(([id, { value, author }]) => [id, value, author])
+  const factsBy = new Map()
+  let refused = 0
+  for (const [id, value] of store) {
+    if (id.startsWith('user:') || !value?.type || value.type === 'seal' || sealed.has(id)) continue
+    const author = honoured(id, value)
+    if (!author) { refused++; continue }
+    facts.push([id, value, author])
+    push(factsBy, author.toLowerCase(), { id, value })
+  }
+
+  const dwellings = new Map(), groups = new Map(), members = [], budgets = new Map(), suppliers = []
+  const payments = [], expenses = [], meetings = new Map(), motions = new Map(), ballots = [], closes = new Map()
+  const minutes = new Map(), notices = [], incidents = new Map(), statuses = new Map(), terms = new Map()
+  let settings = DEFAULT_SETTINGS
+  for (const [id, value, author] of facts) {
+    const node = { ...value, id, author }
+    switch (value.type) {
+      case 'dwelling': dwellings.set(id, node); break
+      case 'group': groups.set(id, node); break
+      case 'member': members.push(node); break
+      case 'budget': budgets.set(value.group, node); break
+      case 'supplier': suppliers.push(node); break
+      case 'payment': payments.push(node); break
+      case 'expense': expenses.push(node); break
+      case 'meeting': meetings.set(id, node); break
+      case 'motion': motions.set(id, node); break
+      case 'ballot': ballots.push(node); break
+      case 'close': firstOf(closes, value.motion, node); break
+      case 'minutes': latestOf(minutes, value.meeting, node); break
+      case 'notice': notices.push(node); break
+      case 'incident': incidents.set(id, node); break
+      case 'status': latestOf(statuses, value.incident, node); break
+      case 'term': terms.set(String(value.address).toLowerCase(), node); break
+      case 'settings': if (id === SETTINGS_ID) settings = { ...DEFAULT_SETTINGS, ...value }; break
+    }
+  }
+
+  // A ballot counts only from whoever holds its dwelling: one more gate, the community's own
+  const live = new Map()
+  for (const ballot of ballots) {
+    const dwelling = dwellings.get(ballot.dwelling)
+    if (!dwelling?.holder || !sameAddress(dwelling.holder, ballot.author)) { refused++; continue }
+    const votes = live.get(ballot.motion) ?? live.set(ballot.motion, {}).get(ballot.motion)
+    if (!votes[ballot.dwelling] || ballot.at > votes[ballot.dwelling].at) votes[ballot.dwelling] = { choice: ballot.choice, ballot: ballot.id, at: ballot.at }
+  }
+
+  // Cost groups: which dwellings share each budget, and by what weight
+  const groupDwellings = new Map(), dwellingGroups = new Map(), groupShare = new Map()
+  for (const member of members) {
+    const dwelling = dwellings.get(member.dwelling)
+    if (!dwelling || !groups.has(member.group)) continue
+    push(groupDwellings, member.group, member.dwelling)
+    push(dwellingGroups, member.dwelling, member.group)
+    add(groupShare, member.group, dwelling.coef)
+  }
+  const shareIn = (groupId, dwellingId) => (dwellings.get(dwellingId)?.coef ?? 0) / (groupShare.get(groupId) || 1)
+
+  // Motions: a closed one is what its close froze; an open one is its live ballots
+  let mismatched = 0
+  for (const motion of motions.values()) {
+    const close = closes.get(motion.id)
+    const votes = close ? close.votes ?? {} : live.get(motion.id) ?? {}
+    if (close) for (const [dwellingId, vote] of Object.entries(votes)) {
+      const held = vote.ballot && store.get(vote.ballot)
+      if (held && held.choice !== vote.choice) mismatched++
+    }
+    const rule = RULES[motion.rule] ?? RULES.secondCall
+    const tally = tallyOf(votes, dwellings)
+    Object.assign(motion, { votes, tally, rule, passes: rule.passes(tally), status: close ? (rule.passes(tally) ? 'passed' : 'rejected') : 'open', closedAt: close?.at, closedBy: close?.author })
+  }
+
+  // Charges: each month's ordinary fee, plus the instalments of every levy that passed
+  const months = monthsOf(settings.yearStart)
+  const now = Date.now()
+  const elapsed = months.filter(month => month.start <= now)
+  const feeOf = dwellingId => (dwellingGroups.get(dwellingId) ?? []).reduce((sum, groupId) =>
+    sum + Math.round((budgets.get(groupId)?.cents ?? 0) / 12 * shareIn(groupId, dwellingId)), 0)
+  const levies = [...motions.values()].filter(motion => motion.kind === 'levy' && motion.status === 'passed' && motion.levy)
+  const levyOf = (dwellingId, key) => levies.reduce((sum, { levy }) => {
+    const first = months.findIndex(month => month.key === levy.start), at = months.findIndex(month => month.key === key)
+    return first < 0 || at < first || at >= first + levy.installments || !(dwellingGroups.get(dwellingId) ?? []).includes(levy.group)
+      ? sum : sum + Math.round(levy.cents / levy.installments * shareIn(levy.group, dwellingId))
+  }, 0)
+  const paymentsBy = new Map()
+  for (const payment of payments) push(paymentsBy, payment.dwelling, payment)
+  const accounts = new Map()
+  for (const dwelling of dwellings.values()) {
+    const fee = feeOf(dwelling.id)
+    const charges = elapsed.map(month => ({ ...month, fee, levy: levyOf(dwelling.id, month.key) }))
+    const charged = charges.reduce((sum, charge) => sum + charge.fee + charge.levy, 0)
+    const list = (paymentsBy.get(dwelling.id) ?? []).toSorted((a, b) => a.at - b.at)
+    const paid = list.reduce((sum, payment) => sum + payment.cents, 0)
+    const balance = paid - charged
+    const status = balance >= 0 ? 'ok' : -balance < 2 * Math.max(fee, 1) ? 'due' : 'arrears'
+    accounts.set(dwelling.id, { fee, charges, charged, paid, balance, status, payments: list, groups: dwellingGroups.get(dwelling.id) ?? [] })
+  }
+
+  const yearStart = months[0].start, yearEnd = new Date(months[11].start).setMonth(new Date(months[11].start).getMonth() + 1)
+  const inYear = at => at >= yearStart && at < yearEnd
+  const spent = new Map()
+  for (const expense of expenses) if (inYear(expense.at)) add(spent, expense.group, expense.cents)
+  // What each group may spend this year: its budget, plus every levy passed on it
+  const planned = new Map([...groups.keys()].map(groupId => [groupId, budgets.get(groupId)?.cents ?? 0]))
+  for (const { levy } of levies) add(planned, levy.group, levy.cents)
+  const income = payments.filter(payment => inYear(payment.at)).reduce((sum, payment) => sum + payment.cents, 0)
+  const outgo = expenses.filter(expense => inYear(expense.at)).reduce((sum, expense) => sum + expense.cents, 0)
+  const cash = (settings.openingCents ?? 0) + payments.reduce((sum, p) => sum + p.cents, 0) - expenses.reduce((sum, e) => sum + e.cents, 0)
+  const charged = [...accounts.values()].reduce((sum, account) => sum + account.charged, 0)
+  const owed = [...accounts.values()].reduce((sum, account) => sum + Math.max(0, -account.balance), 0)
+
+  for (const incident of incidents.values()) {
+    const status = statuses.get(incident.id)
+    Object.assign(incident, { status: status?.status ?? 'reported', statusAt: status?.at, statusBy: status?.author, statusNote: status?.note })
+  }
+
+  const users = [...userNodes.values()].map(user => ({ ...user, role: roleOf(user.address), term: terms.get(user.address.toLowerCase()) }))
+  if (!users.some(user => sameAddress(user.address, ADMIN))) users.push({ address: ADMIN, role: 'superadmin' })
+
+  return {
+    dwellings, groups, members, budgets, suppliers, payments, expenses, meetings, motions, minutes, notices, incidents, settings,
+    groupDwellings, dwellingGroups, groupShare, accounts, months, elapsed, spent, planned, income, outgo, cash, charged, owed, users, terms,
+    roleOf, refused, mismatched, sealed, live, shareIn,
+    factsOf: address => factsBy.get(address.toLowerCase()) ?? [],
+    heldBy: address => address ? [...dwellings.values()].filter(dwelling => sameAddress(dwelling.holder, address)) : []
+  }
+}
+
+/** A dwelling's code, in the order of the building: storey, then door. */
+const byPlace = (a, b) => a.floor - b.floor || String(a.door).localeCompare(String(b.door), 'en', { numeric: true })
+
+// ── Actions: each checks its verb first, then signs under its author's address ──
+/**
+ * A courtesy to the user, not the gate: the gate is every receiver's. A write this allowed
+ * is still refused everywhere if the role does not carry it.
+ */
+const guard = async verb => {
+  if (!session.active) { openDoor(); return false }
+  try { await db.sm.executeWithPermission(verb); return true }
+  catch { toast(lockTitle(verb), 'warning'); return false }
+}
+const dayAt = iso => new Date(`${iso}T12:00:00`).getTime()
+const slug = text => String(text).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || shortId()
+const dwellingOptions = (select, selected) => {
+  select.replaceChildren(...[...model.dwellings.values()].sort(byPlace).map(d => h('option', { value: d.id, text: `${d.code} · ${d.holderName ?? ''}` })))
+  if (selected) select.value = selected
+}
+const groupOptions = select => select.replaceChildren(...[...model.groups.values()].map(g => h('option', { value: g.id, text: g.name })))
+
+const actions = {
+  async editDwelling (id) {
+    if (!await guard('manage')) return
+    const current = id ? model.dwellings.get(id) : null
+    const inGroups = new Set(current ? model.dwellingGroups.get(id) ?? [] : [...model.groups.keys()])
+    const data = await openForm($('#dwelling-modal'), form => {
+      $('#dwelling-modal-title').textContent = current ? `Edit ${current.code}` : 'New dwelling'
+      if (current) for (const key of ['code', 'use', 'floor', 'door', 'holderName']) form.elements[key].value = current[key] ?? ''
+      form.elements.coef.value = current ? current.coef / 100 : ''
+      $('#dwelling-groups').replaceChildren(...[...model.groups.values()].map(group =>
+        h('label', {}, h('input', { type: 'checkbox', name: `group:${group.id}`, checked: inGroups.has(group.id) }), group.name)))
+    })
+    if (!data) return
+    const dwellingId = id ?? `${ADMIN}:dwelling:${slug(data.code)}`
+    await db.put({
+      ...(current ? Object.fromEntries(Object.entries(current).filter(([key]) => !['id', 'author'].includes(key))) : {}),
+      type: 'dwelling', code: data.code.trim(), use: data.use, floor: Number(data.floor), door: data.door.trim(),
+      coef: Math.round(Number(data.coef) * 100), holderName: data.holderName.trim(), owner: ADMIN
+    }, dwellingId)
+    // Cost groups are a graph: group → member → dwelling, each member a node of its own
+    for (const group of model.groups.values()) {
+      const memberId = `${ADMIN}:member:${lastPart(group.id)}>${lastPart(dwellingId)}`
+      const wanted = data[`group:${group.id}`] === 'on', has = store.has(memberId)
+      if (wanted && !has) {
+        await db.put({ type: 'member', group: group.id, dwelling: dwellingId, owner: ADMIN }, memberId)
+        await db.link(group.id, memberId)
+        await db.link(memberId, dwellingId)
+      } else if (!wanted && has) {
+        await db.unlink(group.id, memberId)
+        await db.remove(memberId)
+      }
+    }
+    toast(`${data.code} saved — fees recomputed everywhere`, 'success')
+  },
+
+  /** The administrator links a verified identity to a dwelling: from then on, its ballots count. */
+  async linkHolder (dwellingId, address) {
+    if (!await guard('manage')) return
+    const { id, author, ...dwelling } = model.dwellings.get(dwellingId)
+    await db.put({ ...dwelling, holder: address || null, owner: ADMIN }, dwellingId)
+    toast(address ? `${dwelling.code} linked to ${db.sm.abbrAddr(address)}` : `${dwelling.code} unlinked`, 'success')
+  },
+
+  async payment (dwellingId) {
+    if (!await guard('treasury')) return
+    const account = dwellingId && model.accounts.get(dwellingId)
+    const data = await openForm($('#payment-modal'), form => {
+      dwellingOptions(form.elements.dwelling, dwellingId)
+      form.elements.amount.value = account ? Math.max(account.fee, -account.balance) / 100 : ''
+      form.elements.date.value = isoDay(Date.now())
+    })
+    if (!data) return
+    await db.put({ type: 'payment', dwelling: data.dwelling, cents: toCents(data.amount), method: data.method, at: dayAt(data.date), owner: me() }, ownId('payment'))
+    toast(`${money(toCents(data.amount))} from ${model.dwellings.get(data.dwelling)?.code} recorded`, 'success')
+  },
+
+  async expense () {
+    if (!await guard('treasury')) return
+    const data = await openForm($('#expense-modal'), form => {
+      groupOptions(form.elements.group)
+      form.elements.date.value = isoDay(Date.now())
+    })
+    if (!data) return
+    await db.put({ type: 'expense', group: data.group, category: data.category.trim(), payee: data.payee.trim(), note: data.note.trim(), cents: toCents(data.amount), at: dayAt(data.date), owner: me() }, ownId('expense'))
+    toast(`${data.category} · ${money(toCents(data.amount))} recorded`, 'success')
+  },
+
+  async meeting () {
+    if (!await guard('minutes')) return
+    const data = await openForm($('#meeting-modal'), form => { form.elements.date.value = isoDay(Date.now() + 14 * DAY) })
+    if (!data) return
+    await db.put({ type: 'meeting', title: data.title.trim(), kind: data.kind, place: data.place.trim(), dateAt: dayAt(data.date), at: Date.now(), owner: me() }, ownId('meeting'))
+    toast('Meeting called', 'success')
+  },
+
+  async motion (meetingId) {
+    if (!await guard('minutes')) return
+    const data = await openForm($('#motion-form-modal'), form => {
+      form.elements.rule.replaceChildren(...Object.entries(RULES).map(([key, rule]) => h('option', { value: key, text: `${rule.label} · ${rule.article}` })))
+      groupOptions(form.elements.group)
+      form.elements.start.value = monthKey(Date.now() + 31 * DAY)
+      form.dataset.kind = 'other'
+      form.elements.kind.onchange = () => { form.dataset.kind = form.elements.kind.value }
+    })
+    if (!data) return
+    const levy = data.kind === 'levy' ? { cents: toCents(data.amount), installments: Number(data.installments), group: data.group, start: data.start } : null
+    await db.put({ type: 'motion', meeting: meetingId, title: data.title.trim(), rule: data.rule, kind: data.kind, levy, at: Date.now(), owner: me() }, ownId('motion'))
+    toast('Motion added', 'success')
+  },
+
+  /** One ballot per dwelling and motion: the same node, so a resident can change their mind until it closes. */
+  async vote (motionId, dwellingId, choice) {
+    if (!await guard('vote')) return
+    await db.put({ type: 'ballot', motion: motionId, dwelling: dwellingId, choice, at: Date.now(), owner: me() }, ownId('ballot', `${lastPart(motionId)}~${lastPart(dwellingId)}`))
+    toast(`${model.dwellings.get(dwellingId)?.code} votes ${choice}`, 'success')
+  },
+
+  /**
+   * The secretary freezes the count: the ballots counted at that moment, with their ids, become
+   * the motion's result on every device — a ballot backdated after it cannot count.
+   */
+  async close (motionId) {
+    if (!await guard('minutes')) return
+    const motion = model.motions.get(motionId)
+    const ok = await confirmAction({ title: `Close “${motion.title}”?`, body: `${motion.tally.present} dwellings have voted. The count is frozen as it stands and every device reads the same result.`, confirmLabel: 'Close the vote' })
+    if (!ok) return
+    const votes = Object.fromEntries(Object.entries(model.live.get(motionId) ?? {}).map(([dwellingId, vote]) => [dwellingId, { choice: vote.choice, ballot: vote.ballot }]))
+    await db.put({ type: 'close', motion: motionId, votes, at: Date.now(), owner: me() }, ownId('close', lastPart(motionId)))
+    toast(`“${motion.title}” closed — ${motion.passes ? 'passed' : 'rejected'}`, motion.passes ? 'success' : 'warning')
+  },
+
+  async minutes (meetingId) {
+    if (!await guard('minutes')) return
+    const data = await openForm($('#minutes-modal'), form => { form.elements.text.value = model.minutes.get(meetingId)?.text ?? '' })
+    if (!data) return
+    await db.put({ type: 'minutes', meeting: meetingId, text: data.text.trim(), at: Date.now(), owner: me() }, ownId('minutes', lastPart(meetingId)))
+    toast('Minutes saved', 'success')
+  },
+
+  async notice () {
+    if (!await guard('post')) return
+    const data = await openForm($('#notice-modal'))
+    if (!data) return
+    await db.put({ type: 'notice', title: data.title.trim(), body: data.body.trim(), at: Date.now(), owner: me() }, ownId('notice'))
+    toast('Notice posted', 'success')
+  },
+
+  async incident () {
+    if (!await guard('post')) return
+    const data = await openForm($('#incident-modal'))
+    if (!data) return
+    await db.put({ type: 'incident', title: data.title.trim(), area: data.area.trim(), detail: data.detail.trim(), at: Date.now(), owner: me() }, ownId('incident'))
+    toast('Incident reported', 'success')
+  },
+
+  async setIncident (incidentId, status) {
+    if (!await guard('resolve')) return
+    await db.put({ type: 'status', incident: incidentId, status, at: Date.now(), owner: me() }, ownId('status'))
+    toast(`Incident ${status.replace('-', ' ')}`, 'success')
+  },
+
+  async settings () {
+    if (!await guard('manage')) return
+    const current = model.settings
+    const data = await openForm($('#settings-modal'), form => {
+      for (const [key, value] of Object.entries({ ...current, ...current.location })) if (form.elements[key]) form.elements[key].value = value
+      form.elements.opening.value = (current.openingCents ?? 0) / 100
+    })
+    if (!data) return
+    await db.put({
+      type: 'settings', name: data.name.trim(), address: data.address.trim(), city: data.city.trim(), yearStart: data.yearStart,
+      openingCents: toCents(data.opening || 0), location: { latitude: Number(data.latitude) || 0, longitude: Number(data.longitude) || 0 }, owner: ADMIN
+    }, SETTINGS_ID)
+    toast('Community saved — accounts recomputed everywhere', 'success')
+  },
+
+  /** A resident asks to be linked to a dwelling on its own user node, spreading it so its role stays as decided. */
+  async requestDwelling (dwellingId) {
+    if (!await guard('request')) return
+    const id = `user:${me()}`
+    const { result } = await db.get(id)
+    const { priority, ...own } = result?.value ?? {}
+    await db.put({ ...own, requestedDwelling: dwellingId || null }, id)
+    toast(dwellingId ? `Asked to be linked to ${model.dwellings.get(dwellingId)?.code}` : 'Request withdrawn', 'success')
+  },
+
+  /**
+   * The administrator's signed decision; every peer reads the newest one as the role. Whatever the
+   * person signed that the new role would not carry is sealed first, so the books stay the same on
+   * every device — those that sync later included. An office's term is written beside it, shown
+   * and never enforced: an expiry would drop the officer's records unsealed.
+   */
+  async assign (address, role) {
+    if (!await guard('assignRole')) return
+    const lost = model.factsOf(address).filter(({ value }) => !can(role, verbOf(value)))
+    await Promise.all(lost.map(({ id, value }) => db.put({ type: 'seal', fact: id, author: address, value, owner: ADMIN }, `${ADMIN}:seal:${id}`)))
+    await db.sm.assignRole(address, role)
+    const termId = `${ADMIN}:term:${address.toLowerCase()}`
+    if (OFFICES.includes(role)) await db.put({ type: 'term', address, role, from: Date.now(), until: Date.now() + 365 * DAY, owner: ADMIN }, termId)
+    else if (store.has(termId)) await db.remove(termId)
+    toast(`${db.sm.abbrAddr(address)} is now ${ROLE_LABEL[role]}${lost.length ? ` — ${lost.length} records sealed` : ''}`, 'success')
+  }
+}
+
+// ── UI state & navigation ────────────────────────────────────────────────────
+const ui = { view: 'overview', dwellingId: null, search: '', group: 'all', period: 'year', expenseGroup: 'all', boardSearch: '', trade: '', radius: 15, buildingMode: 'accounts' }
+const views = ['overview', 'dwellings', 'treasury', 'meetings', 'board', 'suppliers', 'building', 'team']
+
+const go = view => {
+  if (!views.includes(view)) view = 'overview'
+  const swap = () => {
+    if (ui.view !== view) enter($(`#view-${view}`))
+    ui.view = view
+    for (const name of views) $(`#view-${name}`).hidden = name !== view
+    for (const btn of document.querySelectorAll('.nav-btn')) btn.dataset.view === view ? btn.setAttribute('aria-current', 'page') : btn.removeAttribute('aria-current')
+    if (view === 'building') building.show(); else building.hide()
+    renderActive()
+  }
+  if (document.startViewTransition && !reducedMotion.matches && ui.view !== view) document.startViewTransition(swap)
+  else swap()
+  if (location.hash !== `#${view}`) history.replaceState(null, '', `${location.search}#${view}`)
+}
+
+/** Entrance animations play when a view is entered, never on a repaint caused by sync. */
+const entering = new WeakMap()
+const enter = section => {
+  section.classList.add('entering')
+  clearTimeout(entering.get(section))
+  entering.set(section, setTimeout(() => section.classList.remove('entering'), 1400))
+}
+
+/**
+ * Nothing is repainted under the user's hand: not a field being edited, not a control
+ * between its press and its release. A repaint skipped meanwhile runs right after.
+ */
+let skippedRepaint = false
+let handHeld = false
+const editing = () => {
+  const active = document.activeElement
+  return handHeld || (document.hasFocus() && active?.matches?.('[data-live]'))
+}
+document.addEventListener('pointerdown', event => { if (event.target.closest?.('#content')) handHeld = true }, true)
+const releaseHand = () => {
+  if (!handHeld) return
+  handHeld = false
+  if (skippedRepaint) setTimeout(() => { if (!editing() && skippedRepaint) { skippedRepaint = false; markDirty() } }, 0)
+}
+document.addEventListener('pointerup', releaseHand, true)
+document.addEventListener('pointercancel', releaseHand, true)
+document.addEventListener('focusout', event => {
+  if (!event.target.matches?.('[data-live]') || !skippedRepaint) return
+  setTimeout(() => { if (!editing() && skippedRepaint) { skippedRepaint = false; markDirty() } }, 300)
+})
+
+const renderActive = () => {
+  if (!model) return
+  $('#community-name').textContent = [model.settings.name, model.settings.city].filter(Boolean).join(' · ')
+  $('#status-left').textContent = `room ${room} · ${model.dwellings.size} dwellings · ${model.payments.length} payments · ${model.motions.size} motions`
+  const owing = [...model.accounts.values()].some(account => account.status === 'arrears')
+  const treasuryBtn = document.querySelector('.nav-btn[data-view="treasury"]')
+  treasuryBtn.querySelector('.badge-dot')?.remove()
+  if (owing) treasuryBtn.append(h('i', { class: 'badge-dot', 'aria-hidden': 'true' }))
+  renderChip()
+  for (const [el, verb] of [[$('#new-dwelling-btn'), 'manage'], [$('#settings-btn'), 'manage']]) {
+    el.disabled = session.active && !allowed(verb)
+    el.title = allowed(verb) ? el.dataset.title : lockTitle(verb)
+  }
+  if (editing()) { skippedRepaint = true; return }
+  const render = { overview: renderOverview, dwellings: renderDwellings, treasury: renderTreasury, meetings: renderMeetings, board: renderBoard, suppliers: renderSuppliers, building: () => building.update(model), team: renderTeam }[ui.view]
+  render?.()
+}
+
+// ── Shared pieces ────────────────────────────────────────────────────────────
+const kpi = (label, value, sub, tone, i) => h('div', { class: `kpi ${tone ?? ''}`, vars: { i } },
+  h('div', { class: 'kpi-label', text: label }), h('div', { class: 'kpi-value', text: value }), h('div', { class: 'kpi-sub', text: sub }))
+const panel = (title, body, { action, i = 0 } = {}) => h('section', { class: 'panel', vars: { i } },
+  h('div', { class: 'panel-head' }, h('h3', { text: title }), action), body)
+const emptyNote = text => h('p', { class: 'empty-note', text })
+const pill = (status, text = status) => h('span', { class: `pill ${status}`, text: text.replace('-', ' ') })
+const STATUS_TEXT = { ok: 'up to date', due: 'due', arrears: 'in arrears' }
+const dwellingName = (dwelling, extra) => h('span', { class: 'name' },
+  h('i', { class: `kdot s-${model.accounts.get(dwelling?.id)?.status ?? 'none'}` }), h('b', { text: dwelling?.code ?? '—' }),
+  h('span', { class: 'muted', text: dwelling?.holderName ?? '' }), extra)
+const dwellingLink = dwelling => h('button', { class: 'btn ghost small', onclick: () => { ui.dwellingId = dwelling.id; go('dwellings') } }, dwellingName(dwelling))
+const groupName = id => model.groups.get(id)?.name ?? '—'
+const balanceText = cents => cents >= 0 ? (cents ? `+${money(cents)}` : money(0)) : money(cents)
+
+const emptyHero = () => h('div', { class: 'hero' }, h('div', { class: 'hero-inner' },
+  h('div', { class: 'hero-mark', 'aria-hidden': 'true' }),
+  h('p', { class: 'eyebrow', text: 'Homeowners\' association · peer to peer' }),
+  h('h2', { text: 'This community is empty' }),
+  h('p', { text: allowed('manage')
+    ? 'dCondo keeps a building\'s dwellings, fees, accounts, meetings and votes in a graph that lives on its neighbours\' devices and syncs between them, with no server. Start from a sample building.'
+    : 'dCondo keeps a building\'s dwellings, fees, accounts, meetings and votes in a graph that lives on its neighbours\' devices and syncs between them, with no server. Only the administrator sets it up: sign in as the administrator, or wait for them here — it appears the moment they do.' }),
+  h('div', { class: 'head-actions' },
+    h('button', gate('manage', { class: 'btn primary', onclick: seedCommunity, text: 'Load sample building' })),
+    h('button', gate('manage', { class: 'btn', onclick: () => actions.editDwelling(), text: 'Add first dwelling' })))))
+
+/** Two bars, by dwellings and by shares: yes, no, abstain, and the line the rule needs. */
+const tallyBars = motion => {
+  const t = motion.tally
+  const [needCount, needShare] = motion.rule.need(t)
+  const row = (label, parts, whole, need) => [
+    h('span', { text: label }),
+    h('span', { class: 'split threshold', vars: { at: Math.min(100, need / (whole || 1) * 100) } },
+      parts.map(([cls, value]) => h('i', { class: cls, vars: { w: value / (whole || 1) * 100 } }))),
+    h('span', { class: 'num' })
+  ]
+  const countsRow = row('Dwellings', [['yes', t.yes], ['no', t.no], ['abstain', t.abstain]], t.total, needCount)
+  countsRow[2].textContent = `${t.yes} · ${t.no} · ${t.abstain}`
+  const sharesRow = row('Shares', [['yes', t.yesShare], ['no', t.noShare], ['abstain', t.abstainShare]], t.totalShare, needShare)
+  sharesRow[2].textContent = `${pct(t.yesShare)} yes`
+  return h('div', { class: 'tally', 'data-tally': `${t.yes}/${t.no}/${t.abstain}` }, countsRow, sharesRow)
+}
+
+// ── Overview ─────────────────────────────────────────────────────────────────
+const renderOverview = () => {
+  const m = model, el = $('#view-overview')
+  if (!m.dwellings.size) return el.replaceChildren(emptyHero())
+  const accounts = [...m.accounts.entries()].map(([id, account]) => ({ dwelling: m.dwellings.get(id), ...account }))
+  const late = accounts.filter(a => a.status !== 'ok').sort((a, b) => a.balance - b.balance)
+  const arrears = accounts.filter(a => a.status === 'arrears')
+  const budgetTotal = [...m.planned.values()].reduce((sum, cents) => sum + cents, 0)
+  const budgetSoFar = budgetTotal * m.elapsed.length / 12
+  const used = budgetSoFar ? m.outgo / budgetSoFar : 0
+  const openIncidents = [...m.incidents.values()].filter(i => i.status !== 'resolved')
+  const upcoming = [...m.meetings.values()].filter(meeting => meeting.dateAt >= startOfDay(Date.now())).sort((a, b) => a.dateAt - b.dateAt)
+  const next = upcoming[0]
+  const nextMotions = next ? [...m.motions.values()].filter(motion => motion.meeting === next.id) : []
+  const moves = [...m.payments.map(p => ({ ...p, dir: 'in' })), ...m.expenses.map(e => ({ ...e, dir: 'out' }))].sort((a, b) => b.at - a.at).slice(0, 7)
+
+  el.replaceChildren(
+    h('header', { class: 'view-head' },
+      h('div', {}, h('p', { class: 'eyebrow', text: new Date().toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }) }), h('h2', { text: m.settings.name })),
+      h('div', { class: 'head-actions' },
+        h('button', { class: 'btn', onclick: () => go('building'), text: 'Open the building in 3D' }),
+        h('button', gate('treasury', { class: 'btn primary', onclick: () => actions.payment(), text: 'Record payment' })))),
+    h('div', { class: 'kpis' },
+      kpi('Cash', money0(m.cash), `${money0(m.income)} in · ${money0(m.outgo)} out this year`, null, 0),
+      kpi('Collected', m.charged ? pctFmt.format((m.charged - m.owed) / m.charged) : '—', `of ${money0(m.charged)} charged so far`, m.owed ? 'warn' : 'ok', 1),
+      kpi('In arrears', String(arrears.length), `${money0(m.owed)} owed in all`, arrears.length ? 'danger' : 'ok', 2),
+      kpi('Budget used', pctFmt.format(used), `${m.elapsed.length} of 12 months`, used > 1.05 ? 'danger' : used > 0.95 ? 'warn' : 'ok', 3),
+      kpi('Open incidents', String(openIncidents.length), 'in the common areas', openIncidents.length ? 'warn' : 'ok', 4)),
+    h('div', { class: 'grid-2' },
+      panel('Owing', late.length
+        ? h('ul', { class: 'rows' }, late.slice(0, 7).map(a => h('li', {},
+          pill(a.status, STATUS_TEXT[a.status]), dwellingLink(a.dwelling),
+          h('span', { class: 'end num neg', text: money(a.balance) }))))
+        : emptyNote('Every dwelling is up to date.'), { action: h('button', { class: 'btn ghost small', onclick: () => go('dwellings'), text: 'Dwellings →' }), i: 0 }),
+      panel('Budget and spending', h('ul', { class: 'bars' }, [...m.groups.values()].map(group => {
+        const budget = m.planned.get(group.id) ?? 0, spent = m.spent.get(group.id) ?? 0
+        return h('li', { class: spent > budget ? 's-arrears' : 's-yes' },
+          h('span', { class: 'muted', text: group.name }),
+          h('span', { class: 'bar' }, h('i', { vars: { w: Math.min(100, spent / (budget || 1) * 100) } })),
+          h('span', { class: 'num', text: `${money0(spent)} / ${money0(budget)}` }))
+      })), { action: h('button', { class: 'btn ghost small', onclick: () => go('treasury'), text: 'Treasury →' }), i: 1 }),
+      panel(next ? `Next meeting · ${fmtDate(next.dateAt)}` : 'Next meeting', next
+        ? h('div', { class: 'stack' }, h('p', { class: 'muted', text: `${next.title} · ${relDays(next.dateAt)}` }),
+          nextMotions.map(motion => h('div', { class: 'motion' },
+            h('div', { class: 'motion-head' }, h('h4', { text: motion.title }), pill(motion.status === 'open' ? (motion.passes ? 'passed' : 'open') : motion.status, motion.status === 'open' ? (motion.passes ? 'would pass' : 'open') : motion.status)),
+            tallyBars(motion))))
+        : emptyNote('No meeting called.'), { action: h('button', { class: 'btn ghost small', onclick: () => go('meetings'), text: 'Meetings →' }), i: 2 }),
+      panel('Recent money', moves.length
+        ? h('ul', { class: 'rows' }, moves.map(move => h('li', {},
+          pill(move.dir, move.dir === 'in' ? 'in' : 'out'),
+          h('span', { class: 'grow', text: move.dir === 'in' ? `${m.dwellings.get(move.dwelling)?.code ?? '—'} · ${move.method ?? 'payment'}` : `${move.category} · ${groupName(move.group)}` }),
+          signedBy(move.author),
+          h('span', { class: `end num ${move.dir === 'in' ? 'pos' : ''}`, text: `${move.dir === 'in' ? '+' : '−'}${money(move.cents)}` }))))
+        : emptyNote('No money moved yet.'), { i: 3 }))
+  )
+}
+
+// ── Dwellings: search, cost groups by $edge, a statement each ────────────────
+let dwellingsToken = 0
+const dwellingsQueries = () => {
+  const q = ui.search.trim()
+  const search = { query: q ? { type: 'dwelling', $or: [{ code: { $like: `%${q}%` } }, { holderName: { $text: q } }] } : { type: 'dwelling' }, field: 'floor', order: 'asc' }
+  const edge = ui.group !== 'all' ? { query: { id: ui.group, $edge: { type: 'dwelling' } } } : null
+  return { search, edge }
+}
+
+const renderDwellings = async () => {
+  const token = ++dwellingsToken
+  const m = model
+  if (!m.dwellings.size) {
+    $('#dwelling-list').replaceChildren()
+    $('#group-chips').replaceChildren()
+    $('#dwellings-peek').replaceChildren()
+    return $('#dwelling-detail').replaceChildren(emptyHero())
+  }
+  const { search, edge } = dwellingsQueries()
+  const [found, inGroup] = await Promise.all([query(search), edge ? query(edge) : null])
+  if (token !== dwellingsToken || ui.view !== 'dwellings') return
+  const groupIds = inGroup ? new Set(inGroup.map(node => node.id)) : null
+  const list = found.map(node => m.dwellings.get(node.id)).filter(d => d && (!groupIds || groupIds.has(d.id))).sort(byPlace)
+  if (!ui.dwellingId || !m.dwellings.has(ui.dwellingId)) ui.dwellingId = list[0]?.id ?? null
+
+  $('#group-chips').replaceChildren(
+    h('button', { class: 'chip', 'aria-pressed': String(ui.group === 'all'), text: 'All', onclick: () => { ui.group = 'all'; renderDwellings() } }),
+    ...[...m.groups.values()].map(group => h('button', { class: 'chip', 'aria-pressed': String(ui.group === group.id), text: group.name, onclick: () => { ui.group = group.id; renderDwellings() } })))
+  const whole = [...m.dwellings.values()].reduce((sum, d) => sum + d.coef, 0)
+  $('#dwellings-total').textContent = `${list.length} of ${m.dwellings.size} dwellings · the whole building ${pct(whole)}`
+  $('#dwellings-total').classList.toggle('neg', whole !== 10000)
+  $('#dwelling-list').replaceChildren(...list.map(dwelling => {
+    const account = m.accounts.get(dwelling.id)
+    return h('li', {}, h('button', { 'aria-current': String(dwelling.id === ui.dwellingId), onclick: () => { ui.dwellingId = dwelling.id; renderDwellings() } },
+      h('i', { class: `kdot s-${account.status}` }),
+      h('span', { class: 't' }, dwelling.code, h('span', { class: 's', text: dwelling.holderName || '—' })),
+      h('span', { class: `q ${account.balance < 0 ? 'low' : ''}`, text: balanceText(account.balance) })))
+  }))
+  $('#dwellings-peek').replaceChildren(peek(search, 'Search query'), ...(edge ? [peek(edge, 'Cost group query')] : []))
+  renderDwellingDetail()
+}
+
+const renderDwellingDetail = () => {
+  const m = model, el = $('#dwelling-detail'), dwelling = m.dwellings.get(ui.dwellingId)
+  if (!dwelling) return el.replaceChildren(h('div', { class: 'detail-empty' }, emptyNote('No dwelling matches.')))
+  const account = m.accounts.get(dwelling.id)
+  let running = 0
+  const paidIn = key => account.payments.filter(p => monthKey(p.at) === key).reduce((sum, p) => sum + p.cents, 0)
+  const rows = account.charges.map(charge => {
+    const paid = paidIn(charge.key)
+    running += paid - charge.fee - charge.levy
+    return { ...charge, paid, running }
+  })
+  const behind = rows.toReversed().findIndex(row => row.running >= 0)
+  const monthsBehind = behind < 0 ? rows.length : behind
+  const early = account.payments.filter(p => p.at < (m.months[0]?.start ?? 0)).reduce((sum, p) => sum + p.cents, 0)
+  const mine = session.active && sameAddress(dwelling.holder, session.address)
+  const people = m.users.filter(user => !sameAddress(user.address, ADMIN))
+  const holderSelect = h('select', { class: 'member-row', 'aria-label': `Identity of ${dwelling.code}`, 'data-live': true },
+    h('option', { value: '', text: dwelling.holder ? 'Unlink' : 'Link an identity…' }),
+    people.filter(user => !sameAddress(user.address, dwelling.holder)).map(user => h('option', { value: user.address, text: `${db.sm.abbrAddr(user.address)} · ${roleName(user.role)}` })))
+  holderSelect.value = ''
+  holderSelect.addEventListener('change', () => actions.linkHolder(dwelling.id, holderSelect.value || null))
+
+  el.replaceChildren(
+    h('header', { class: 'view-head' },
+      h('div', {}, h('p', { class: 'eyebrow', text: `${dwelling.use === 'shop' ? 'Shop' : 'Flat'} · storey ${dwelling.floor} · door ${dwelling.door}` }), h('h2', { text: `${dwelling.code} · ${dwelling.holderName || 'no owner named'}` })),
+      h('div', { class: 'head-actions' },
+        h('button', gate('treasury', { class: 'btn primary', onclick: () => actions.payment(dwelling.id), text: 'Record payment' })),
+        h('button', gate('manage', { class: 'btn', onclick: () => actions.editDwelling(dwelling.id), text: 'Edit' })))),
+    h('div', { class: 'facts' },
+      h('div', { class: 'fact', 'data-fact': 'share' }, h('b', { text: pct(dwelling.coef) }), h('span', { text: 'share of the building' })),
+      h('div', { class: 'fact', 'data-fact': 'fee' }, h('b', { text: money(account.fee) }), h('span', { text: 'monthly fee' })),
+      h('div', { class: 'fact', 'data-fact': 'balance' }, h('b', { class: account.balance < 0 ? 'neg' : 'pos', text: balanceText(account.balance) }), h('span', { text: 'balance' })),
+      h('div', { class: 'fact', 'data-fact': 'status' }, h('b', { class: `s-${account.status}`, text: STATUS_TEXT[account.status] }), h('span', { text: account.status === 'ok' ? 'nothing owed' : `${monthsBehind} ${monthsBehind === 1 ? 'month' : 'months'} unpaid` }))),
+    h('div', { class: 'grid-2' },
+      panel('Statement', h('div', { class: 'table-wrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['Month', 'Fee', 'Levy', 'Paid', 'Balance'].map((label, i) => h('th', { class: i ? 'r' : '', text: label })))),
+        h('tbody', {}, rows.map(row => h('tr', {},
+          h('td', { text: row.label }), h('td', { class: 'r', text: money(row.fee) }), h('td', { class: 'r', text: row.levy ? money(row.levy) : '—' }),
+          h('td', { class: 'r', text: row.paid ? money(row.paid) : '—' }), h('td', { class: `r ${row.running + early < 0 ? 'neg' : ''}`, text: money(row.running + early) })))))), { i: 0 }),
+      h('div', { class: 'stack' },
+        panel('Owner', h('ul', { class: 'rows' },
+          h('li', {}, h('span', { class: 'grow', text: dwelling.holderName || '—' }), dwelling.holder ? signedBy(dwelling.holder) : h('span', { class: 'muted', text: 'no identity linked' })),
+          allowed('manage') ? h('li', {}, h('span', { class: 'grow muted', text: 'Who votes for it' }), holderSelect) : null,
+          !mine && allowed('request') && myRole() !== 'superadmin' && !dwelling.holder ? h('li', {}, h('span', { class: 'grow muted', text: 'Is it yours?' }),
+            h('button', { class: 'btn small', onclick: () => actions.requestDwelling(dwelling.id), text: 'Ask to be linked' })) : null,
+          mine ? h('li', {}, h('span', { class: 'grow muted', text: 'Your identity votes for this dwelling' })) : null), { i: 1 }),
+        panel('Cost groups', h('ul', { class: 'rows' }, account.groups.map(groupId => h('li', {},
+          h('span', { class: 'grow', text: groupName(groupId) }),
+          h('span', { class: 'muted num', text: pctFmt.format(m.shareIn(groupId, dwelling.id)) }),
+          h('span', { class: 'end num', text: `${money(Math.round((m.budgets.get(groupId)?.cents ?? 0) / 12 * m.shareIn(groupId, dwelling.id)))} / month` })))), { i: 2 }),
+        panel('Payments', account.payments.length ? h('ul', { class: 'rows' }, account.payments.toReversed().slice(0, 8).map(payment => h('li', {},
+          h('span', { class: 'grow', text: `${fmtDate(payment.at)} · ${payment.method}` }), signedBy(payment.author),
+          h('span', { class: 'end num pos', text: money(payment.cents) })))) : emptyNote('No payments yet.'), { i: 3 })))
+  )
+}
+
+// ── Treasury: budget against spending, expenses and payments by period ───────
+const PERIODS = { month: 'This month', quarter: 'Last 3 months', year: 'This year' }
+const periodRange = () => {
+  const now = Date.now()
+  if (ui.period === 'month') return [new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime(), now + DAY]
+  if (ui.period === 'quarter') return [now - 91 * DAY, now + DAY]
+  return [model.months[0].start, now + DAY]
+}
+let treasuryToken = 0
+const renderTreasury = async () => {
+  const token = ++treasuryToken
+  const m = model, el = $('#view-treasury')
+  if (!m.dwellings.size) return el.replaceChildren(emptyHero())
+  const [from, to] = periodRange()
+  const expenseFilter = { type: 'expense', at: { $between: [from, to] } }
+  if (ui.expenseGroup !== 'all') expenseFilter.group = { $in: [ui.expenseGroup] }
+  const expenseQuery = { query: expenseFilter, field: 'at', order: 'desc' }
+  const paymentQuery = { query: { type: 'payment', at: { $between: [from, to] } }, field: 'at', order: 'desc', $limit: 12 }
+  const [expenseNodes, paymentNodes] = await Promise.all([query(expenseQuery), query({ ...paymentQuery, $limit: undefined })])
+  if (token !== treasuryToken || ui.view !== 'treasury') return
+  const honoured = new Set([...m.expenses, ...m.payments].map(node => node.id))
+  const expenses = expenseNodes.filter(node => honoured.has(node.id)).map(node => ({ ...node.value, id: node.id, author: idOwner(node.id) }))
+  const payments = paymentNodes.filter(node => honoured.has(node.id)).map(node => ({ ...node.value, id: node.id, author: idOwner(node.id) }))
+  const expenseTotal = expenses.reduce((sum, e) => sum + e.cents, 0), paymentTotal = payments.reduce((sum, p) => sum + p.cents, 0)
+
+  el.replaceChildren(
+    h('header', { class: 'view-head' },
+      h('div', {}, h('p', { class: 'eyebrow', text: `Year from ${m.months[0].label} to ${m.months[11].label}` }), h('h2', { text: 'Treasury' })),
+      h('div', { class: 'head-actions' },
+        h('button', gate('treasury', { class: 'btn', onclick: () => actions.expense(), text: 'Record expense' })),
+        h('button', gate('treasury', { class: 'btn primary', onclick: () => actions.payment(), text: 'Record payment' })))),
+    h('div', { class: 'kpis' },
+      kpi('Cash', money0(m.cash), `${money0(m.settings.openingCents ?? 0)} at the start of the year`, null, 0),
+      kpi('Income this year', money0(m.income), `${m.payments.length} payments`, null, 1),
+      kpi('Spent this year', money0(m.outgo), `${m.expenses.length} expenses`, null, 2),
+      kpi('Owed to the community', money0(m.owed), `${[...m.accounts.values()].filter(a => a.balance < 0).length} dwellings`, m.owed ? 'warn' : 'ok', 3)),
+    h('div', { class: 'stack' },
+      panel('Budget against spending', h('ul', { class: 'bars' }, [...m.groups.values()].map(group => {
+        const budget = m.planned.get(group.id) ?? 0, spent = m.spent.get(group.id) ?? 0, soFar = budget * m.elapsed.length / 12
+        return h('li', { class: spent > soFar * 1.05 ? 's-arrears' : spent > soFar * 0.95 ? 's-due' : 's-yes', 'data-group': lastPart(group.id) },
+          h('span', { class: 'muted', text: `${group.name} · ${m.groupDwellings.get(group.id)?.length ?? 0}` }),
+          h('span', { class: 'bar' }, h('i', { vars: { w: Math.min(100, spent / (budget || 1) * 100) } })),
+          h('span', { class: 'num', text: `${money0(spent)} of ${money0(budget)}` }))
+      })), { i: 0 }),
+      h('div', { class: 'chips' },
+        Object.entries(PERIODS).map(([key, label]) => h('button', { class: 'chip', 'aria-pressed': String(ui.period === key), text: label, onclick: () => { ui.period = key; renderTreasury() } })),
+        h('span', { class: 'muted', text: ' · ' }),
+        h('button', { class: 'chip', 'aria-pressed': String(ui.expenseGroup === 'all'), text: 'Every group', onclick: () => { ui.expenseGroup = 'all'; renderTreasury() } }),
+        [...m.groups.values()].map(group => h('button', { class: 'chip', 'aria-pressed': String(ui.expenseGroup === group.id), text: group.name, onclick: () => { ui.expenseGroup = group.id; renderTreasury() } }))),
+      h('div', { class: 'grid-2' },
+        panel(`Expenses · ${money0(expenseTotal)}`, h('div', {},
+          expenses.length ? h('div', { class: 'table-wrap' }, h('table', {},
+            h('thead', {}, h('tr', {}, ['Date', 'Expense', 'Signed', 'Amount'].map((label, i) => h('th', { class: i === 3 ? 'r' : '', text: label })))),
+            h('tbody', {}, expenses.slice(0, 40).map(e => h('tr', { title: e.payee ? `Paid to ${e.payee}` : null },
+              h('td', { class: 'mono', text: fmtDate(e.at) }), h('td', {}, e.category, h('span', { class: 'muted', text: ` · ${groupName(e.group)}` })),
+              h('td', {}, signedBy(e.author)), h('td', { class: 'r', text: money(e.cents) })))))) : emptyNote('No expenses in this period.'),
+          peek(expenseQuery)), { i: 1 }),
+        panel(`Payments · ${money0(paymentTotal)}`, h('div', {},
+          payments.length ? h('ul', { class: 'rows' }, payments.slice(0, 12).map(p => h('li', {},
+            h('span', { class: 'mono', text: fmtDate(p.at) }), dwellingLink(m.dwellings.get(p.dwelling)), signedBy(p.author),
+            h('span', { class: 'end num pos', text: money(p.cents) })))) : emptyNote('No payments in this period.'),
+          peek(paymentQuery)), { i: 2 })))
+  )
+}
+
+// ── Meetings: motions, live ballots, a count frozen at the close ─────────────
+let meetingsToken = 0
+const renderMeetings = async () => {
+  const token = ++meetingsToken
+  const m = model, el = $('#view-meetings')
+  if (!m.dwellings.size) return el.replaceChildren(emptyHero())
+  const today = startOfDay(Date.now())
+  const upcomingQuery = { query: { type: 'meeting', dateAt: { $gt: today - 1 } }, field: 'dateAt', order: 'asc' }
+  const pastQuery = { query: { type: 'meeting', dateAt: { $lte: today - 1 } }, field: 'dateAt', order: 'desc' }
+  const [upcoming, past] = await Promise.all([query(upcomingQuery), query(pastQuery)])
+  if (token !== meetingsToken || ui.view !== 'meetings') return
+  const held = m.heldBy(session.address)
+
+  const motionBlock = motion => {
+    const open = motion.status === 'open'
+    return h('div', { class: 'motion', 'data-motion': lastPart(motion.id) },
+      h('div', { class: 'motion-head' },
+        h('h4', { text: motion.title }),
+        h('span', { class: 'rule', text: `${motion.rule.label} · ${motion.rule.article}` }),
+        pill(open ? 'open' : motion.status, open ? (motion.passes ? 'open · would pass' : 'open') : motion.status)),
+      motion.levy ? h('p', { class: 'rule', text: `Levy of ${money0(motion.levy.cents)} on ${groupName(motion.levy.group)}, in ${motion.levy.installments} monthly instalments from ${motion.levy.start}` }) : null,
+      tallyBars(motion),
+      open && held.length ? h('div', { class: 'ballot' }, held.map(dwelling => {
+        const current = motion.votes[dwelling.id]?.choice
+        return h('span', { class: 'ballot', 'data-dwelling': dwelling.code }, h('b', { text: dwelling.code }),
+          h('span', { class: 'seg' }, ['yes', 'no', 'abstain'].map(choice => h('button', gate('vote', {
+            'data-choice': choice, 'aria-pressed': String(current === choice), text: choice, onclick: () => actions.vote(motion.id, dwelling.id, choice)
+          })))))
+      })) : null,
+      open ? h('div', { class: 'ballot' }, h('button', gate('minutes', { class: 'btn small', onclick: () => actions.close(motion.id), text: 'Close the vote' })))
+        : h('p', { class: 'rule', text: `Closed ${fmtDate(motion.closedAt)} by ${db.sm.abbrAddr(motion.closedBy)}` }))
+  }
+  const meetingPanel = (node, i) => {
+    const meeting = m.meetings.get(node.id)
+    if (!meeting) return null
+    const motions = [...m.motions.values()].filter(motion => motion.meeting === meeting.id).sort((a, b) => a.at - b.at)
+    const minutes = m.minutes.get(meeting.id)
+    return panel(`${meeting.title} · ${fmtDate(meeting.dateAt)}`, h('div', {},
+      h('p', { class: 'rule', text: `${meeting.kind === 'extraordinary' ? 'Extraordinary' : 'Ordinary'} meeting · ${meeting.place || 'place to be set'} · ${relDays(meeting.dateAt)}` }),
+      motions.length ? motions.map(motionBlock) : emptyNote('No motions yet.'),
+      minutes ? h('div', { class: 'stack' }, h('h3', { class: 'eyebrow', text: 'Minutes' }), h('p', { class: 'minutes', text: minutes.text })) : null),
+    { action: h('span', { class: 'head-actions' },
+      h('button', gate('minutes', { class: 'btn ghost small', onclick: () => actions.motion(meeting.id), text: 'Add motion' })),
+      h('button', gate('minutes', { class: 'btn ghost small', onclick: () => actions.minutes(meeting.id), text: minutes ? 'Edit minutes' : 'Write minutes' }))), i })
+  }
+
+  el.replaceChildren(
+    h('header', { class: 'view-head' },
+      h('div', {}, h('p', { class: 'eyebrow', text: 'General meetings' }), h('h2', { text: 'Motions and votes' })),
+      h('div', { class: 'head-actions' }, h('button', gate('minutes', { class: 'btn primary', onclick: () => actions.meeting(), text: 'Call a meeting' })))),
+    h('div', { class: 'stack' },
+      h('p', { class: 'disclaimer', text: 'Majorities are modelled on Spain\'s Horizontal Property Act (Law 49/1960, art. 17), counting dwellings and shares at once. dCondo supports the minutes; it does not replace the notice of the meeting or the signed minutes.' }),
+      m.mismatched ? h('p', { class: 'neg', text: `${m.mismatched} frozen votes do not match the ballots this device holds.` }) : null,
+      upcoming.map(meetingPanel), peek(upcomingQuery, 'Meetings to come'),
+      past.map((node, i) => meetingPanel(node, i + 1)), peek(pastQuery, 'Meetings held'))
+  )
+}
+
+// ── Board: notices and incidents ─────────────────────────────────────────────
+let boardToken = 0
+let boardShell = null
+const renderBoard = async () => {
+  const token = ++boardToken
+  const m = model, el = $('#view-board')
+  const q = ui.boardSearch.trim()
+  const noticeQuery = { query: q ? { type: 'notice', $or: [{ title: { $text: q } }, { body: { $text: q } }] } : { type: 'notice' }, field: 'at', order: 'desc' }
+  const notices = (await query(noticeQuery)).filter(node => m.notices.some(n => n.id === node.id))
+  if (token !== boardToken || ui.view !== 'board') return
+  if (!boardShell || !el.contains(boardShell.search)) {
+    const search = h('input', { type: 'text', placeholder: 'Search notices…', 'aria-label': 'Search notices', 'data-live': true, value: ui.boardSearch })
+    search.addEventListener('input', () => { ui.boardSearch = search.value; renderBoard() })
+    boardShell = { search, notices: h('div'), incidents: h('div'), head: h('header', { class: 'view-head' }) }
+    el.replaceChildren(boardShell.head, h('div', { class: 'grid-2' },
+      h('section', { class: 'panel', vars: { i: 0 } }, h('div', { class: 'panel-head' }, h('h3', { text: 'Notices' }), h('span', { class: 'searchbox' }, search)), boardShell.notices),
+      h('section', { class: 'panel', vars: { i: 1 } }, h('div', { class: 'panel-head' }, h('h3', { text: 'Incidents' })), boardShell.incidents)))
+  }
+  boardShell.head.replaceChildren(
+    h('div', {}, h('p', { class: 'eyebrow', text: 'Between neighbours' }), h('h2', { text: 'The board' })),
+    h('div', { class: 'head-actions' },
+      h('button', gate('post', { class: 'btn', onclick: () => actions.incident(), text: 'Report incident' })),
+      h('button', gate('post', { class: 'btn primary', onclick: () => actions.notice(), text: 'Post notice' }))))
+  boardShell.notices.replaceChildren(
+    notices.length ? h('ul', { class: 'rows' }, notices.map(({ id, value }) => h('li', { class: 'notice', 'data-notice': id },
+      h('div', { class: 'grow' }, h('h4', { text: value.title }), h('p', { text: value.body }),
+        h('div', { class: 'meta' }, signedBy(idOwner(id)), h('span', { class: 'mono', text: fmtDate(value.at) })))))) : emptyNote(q ? 'No notice matches.' : 'Nothing posted yet.'),
+    peek(noticeQuery))
+  const incidents = [...m.incidents.values()].sort((a, b) => (a.status === 'resolved') - (b.status === 'resolved') || b.at - a.at)
+  boardShell.incidents.replaceChildren(incidents.length ? h('ul', { class: 'rows' }, incidents.map(incident => h('li', { 'data-incident': lastPart(incident.id) },
+    pill(incident.status),
+    h('span', { class: 'grow' }, h('b', { text: incident.title }), h('span', { class: 'muted', text: ` · ${incident.area}` })),
+    signedBy(incident.author),
+    incident.status !== 'resolved' ? h('button', gate('resolve', { class: 'btn small', onclick: () => actions.setIncident(incident.id, incident.status === 'reported' ? 'in-progress' : 'resolved'), text: incident.status === 'reported' ? 'Take it' : 'Resolve' })) : null))) : emptyNote('Nothing reported.'))
+}
+
+// ── Team: the constitution, the governance engine, and who holds what ────────
+const RUNGS = [
+  ['guest', 'Reads the whole community: accounts, meetings, the board, the building.', 'any new identity'],
+  ['user', 'Votes for the dwellings it holds, posts on the board, reports incidents.', 'after 8 s · governance'],
+  ['treasurer', 'Records payments and expenses. Follows up incidents.', 'signed by the administrator'],
+  ['secretary', 'Calls meetings, adds motions, closes votes, writes the minutes.', 'signed by the administrator'],
+  ['president', 'Both offices at once.', 'signed by the administrator'],
+  ['superadmin', 'Dwellings, shares, cost groups, budgets, suppliers — and every office.', 'the constitution']
+]
+
+const renderTeam = () => {
+  const m = model, el = $('#view-team'), mine = myRole()
+  const engineOn = session.active && sameAddress(session.address, ADMIN)
+  const people = m.users.toSorted((a, b) => (sameAddress(b.address, ADMIN) - sameAddress(a.address, ADMIN)) || roleName(a.role).localeCompare(roleName(b.role)))
+  const held = m.heldBy(session.address)
+  const requestSelect = h('select', { class: 'member-row', 'aria-label': 'Dwelling to ask for', 'data-live': true, disabled: !allowed('request'), title: allowed('request') ? null : lockTitle('request') },
+    h('option', { value: '', text: 'No dwelling' }), [...m.dwellings.values()].filter(d => !d.holder).sort(byPlace).map(d => h('option', { value: d.id, text: `${d.code} · ${d.holderName ?? ''}` })))
+  const myNode = m.users.find(user => sameAddress(user.address, session.address))
+  requestSelect.value = myNode?.requestedDwelling ?? ''
+  el.replaceChildren(
+    h('header', { class: 'view-head' },
+      h('div', {}, h('p', { class: 'eyebrow', text: 'Offices & governance' }), h('h2', { text: 'Who may sign what' }))),
+    h('div', { class: 'stack' },
+      panel('The ladder', h('div', { class: 'ladder' }, RUNGS.map(([role, text, how]) => h('div', { class: `rung ${role === mine ? 'me' : ''}`, 'data-role': role },
+        roleTag(role), h('p', { text }), h('small', { text: how })))), { i: 0 }),
+      h('div', { class: 'grid-2' },
+        panel('Governance engine', h('div', { class: 'stack' },
+          h('p', { class: `engine ${engineOn ? 'on' : ''}`, 'data-engine': engineOn ? 'on' : 'off', text: engineOn
+            ? 'Running in this window — every promotion is signed here, with the administrator\'s key.'
+            : 'Waiting for the administrator\'s window — until one is open, nobody is promoted.' }),
+          h('p', { class: 'muted', text: 'A newcomer becomes a resident once the engine has watched its identity, unchanged, for 8 seconds: time is the one condition no modified client can forge. Offices are not earned by rules — whatever a user writes on its own node is self-declared — so the administrator signs them, and no rule ever overwrites that.' }),
+          peek({ governanceRules: GOVERNANCE_RULES }, 'The rules')), { i: 1 }),
+        panel('You', session.active ? h('div', { class: 'stack' },
+          h('ul', { class: 'rows' },
+            h('li', {}, h('span', { class: 'grow mono', text: session.address }), roleTag(mine)),
+            h('li', {}, h('span', { class: 'grow', text: held.length ? `You vote for ${held.map(d => d.code).join(', ')}` : 'No dwelling linked to you' })),
+            mine === 'superadmin' ? null : h('li', {}, h('span', { class: 'grow', text: 'Ask to be linked to' }), requestSelect,
+              h('button', gate('request', { class: 'btn small', onclick: () => actions.requestDwelling(requestSelect.value), text: 'Ask' })))),
+          h('p', { class: 'muted', text: m.refused
+            ? `${m.refused} facts in this replica are not counted: their authors' roles do not carry them, or they vote for a dwelling their author does not hold.`
+            : 'Every fact in this replica was signed by someone whose role carries it.' }))
+          : h('div', { class: 'stack' }, emptyNote('You are looking around as a guest.'), h('button', { class: 'btn primary', onclick: openDoor, text: 'Sign in' })), { i: 2 })),
+      panel(`People · ${people.length}`, h('ul', { class: 'rows' }, people.map(person => {
+        const isAdmin = sameAddress(person.address, ADMIN), you = sameAddress(person.address, session.address)
+        const roleSelect = h('select', { class: 'member-row', 'aria-label': `Role of ${person.address}`, 'data-live': true },
+          h('option', { value: '', text: 'Set office…' }),
+          ['user', ...OFFICES].filter(role => role !== person.role).map(role => h('option', { value: role, text: role === 'user' ? 'Resident, no office' : roleName(role) })),
+          person.role !== 'former' && person.role !== 'guest' ? h('option', { value: 'former', text: 'Revoke' }) : null)
+        roleSelect.addEventListener('change', () => roleSelect.value && actions.assign(person.address, roleSelect.value))
+        const asked = person.requestedDwelling && m.dwellings.get(person.requestedDwelling)
+        const holds = m.heldBy(person.address)
+        return h('li', { 'data-person': person.address },
+          h('span', { class: 'grow' }, h('span', { class: 'mono', title: person.address, text: `${db.sm.abbrAddr(person.address)}${you ? ' · you' : ''}` }),
+            holds.length ? h('span', { class: 'muted', text: ` · ${holds.map(d => d.code).join(', ')}` }) : null),
+          person.term && OFFICES.includes(person.role) ? h('span', { class: 'muted', text: `term until ${fmtDate(person.term.until)}` }) : null,
+          asked && !sameAddress(asked.holder, person.address) ? h('span', { class: 'muted', text: `asks for ${asked.code}` }) : null,
+          roleTag(person.role),
+          !isAdmin && allowed('manage') && asked && !asked.holder
+            ? h('button', { class: 'btn small primary', onclick: () => actions.linkHolder(asked.id, person.address), text: `Link to ${asked.code}` }) : null,
+          !isAdmin && allowed('assignRole') ? roleSelect : null)
+      })), { i: 3 }),
+      panel('The constitution', h('div', { class: 'stack' },
+        h('p', { class: 'muted', text: 'The same on every device, shipped in this file — never read from the graph or the link. The engine enforces write, link and delete; the community\'s own verbs decide which signed facts the books count.' }),
+        peek({ superAdmins: [ADMIN], customRoles: ROLES }, 'Roles and their verbs')), { i: 4 })))
+}
+
+// ── Suppliers: $near around the building ─────────────────────────────────────
+const TRADES = { lift: 'Lift maintenance', cleaning: 'Cleaning', plumbing: 'Plumbing', electrical: 'Electrical', painting: 'Painting', solar: 'Solar', insurance: 'Insurance', gardening: 'Gardening' }
+let suppliersShell = null
+const suppliersUi = () => suppliersShell ??= (() => {
+  const select = h('select', { 'aria-label': 'Trade', 'data-live': true, onchange: event => { ui.trade = event.target.value; renderSuppliers() } },
+    h('option', { value: '', text: 'Any trade' }), Object.entries(TRADES).map(([key, label]) => h('option', { value: key, text: label })))
+  const range = h('input', { type: 'range', min: '2', max: '40', step: '1', value: ui.radius, 'aria-label': 'Radius in km' })
+  const rangeLabel = h('span', { class: 'num muted', text: `${ui.radius} km` })
+  range.addEventListener('input', () => { ui.radius = Number(range.value); rangeLabel.textContent = `${ui.radius} km`; renderSuppliers() })
+  const shell = { select, range, rangeLabel, city: h('p', { class: 'eyebrow' }), map: h('div'), peek: h('div'), title: h('h3'), list: h('div') }
+  $('#view-suppliers').replaceChildren(
+    h('header', { class: 'view-head' }, h('div', {}, shell.city, h('h2', { text: 'Suppliers nearby' }))),
+    h('div', { class: 'radar-wrap' },
+      panel('Map', shell.map, { i: 0 }),
+      h('div', { class: 'stack' },
+        panel('Search', h('div', { class: 'stack' }, select, h('div', { class: 'range-row' }, range, rangeLabel), shell.peek), { i: 1 }),
+        h('section', { class: 'panel', vars: { i: 2 } }, h('div', { class: 'panel-head' }, shell.title), shell.list))))
+  return shell
+})()
+
+let suppliersToken = 0
+const renderSuppliers = async () => {
+  const token = ++suppliersToken
+  const m = model, home = m.settings.location
+  const filter = { type: 'supplier', location: { $near: { latitude: home.latitude, longitude: home.longitude, radius: ui.radius } } }
+  if (ui.trade) filter.trades = { $in: [ui.trade] }
+  const options = { query: filter, field: 'name' }
+  const honoured = new Set(m.suppliers.map(sup => sup.id))
+  const results = (await query(options)).filter(({ id }) => honoured.has(id))
+    .map(({ id, value }) => ({ ...value, id, km: haversine(home, value.location) })).sort((a, b) => a.km - b.km)
+  if (token !== suppliersToken || ui.view !== 'suppliers') return
+  const shell = suppliersUi()
+  shell.city.textContent = `Around ${m.settings.address || m.settings.city}`
+  const scale = 96 / ui.radius
+  const toXY = loc => [
+    (loc.longitude - home.longitude) * 111.32 * Math.cos(home.latitude * Math.PI / 180) * scale,
+    -(loc.latitude - home.latitude) * 110.57 * scale
+  ]
+  shell.map.replaceChildren(s('svg', { class: 'radar', viewBox: '-110 -110 220 220', role: 'img', 'aria-label': `${results.length} suppliers within ${ui.radius} km` },
+    [24, 48, 72, 96].map((r, i) => [s('circle', { class: 'ring', r }), s('text', { class: 'ring-label', x: 2, y: -r - 1.5, text: `${num((ui.radius * (i + 1)) / 4)} km` })]),
+    s('line', { class: 'axis', x1: -100, y1: 0, x2: 100, y2: 0 }), s('line', { class: 'axis', x1: 0, y1: -100, x2: 0, y2: 100 }),
+    s('path', { class: 'sweep', d: 'M0 0 L96 0 A96 96 0 0 0 83.1 -48 Z' }),
+    results.map(sup => {
+      const [x, y] = toXY(sup.location)
+      return s('g', {}, s('circle', { class: `sup ${ui.trade ? 'match' : ''}`, cx: x, cy: y, r: 2.6 }), s('text', { class: 'sup-label', x: x + 4, y: y + 1.3, text: sup.name }))
+    }),
+    s('circle', { class: 'home', r: 3.2 })))
+  shell.peek.replaceChildren(peek(options))
+  shell.title.textContent = `${results.length} found`
+  shell.list.replaceChildren(results.length ? h('ul', { class: 'rows' }, results.map(sup => h('li', {},
+    h('span', { class: 'grow' }, h('b', { text: sup.name }), h('span', { class: 'muted', text: ` · ${sup.trades.map(t => TRADES[t] ?? t).join(', ')}` })),
+    h('span', { class: 'end num muted', text: `${num(Math.round(sup.km * 10) / 10)} km` })))) : emptyNote('Nobody in range — widen the radius.'))
+}
+
+// ── The building in 3D: a box per dwelling, WebGPU ───────────────────────────
+const WGSL = /* wgsl */`
+struct U { viewProj: mat4x4f, eye: vec4f, view: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+
+const CORNERS = array<vec3f, 8>(
+  vec3f(-1.0, -1.0, -1.0), vec3f(1.0, -1.0, -1.0), vec3f(1.0, 1.0, -1.0), vec3f(-1.0, 1.0, -1.0),
+  vec3f(-1.0, -1.0, 1.0), vec3f(1.0, -1.0, 1.0), vec3f(1.0, 1.0, 1.0), vec3f(-1.0, 1.0, 1.0));
+const INDICES = array<u32, 36>(
+  4u, 5u, 6u, 4u, 6u, 7u,  1u, 0u, 3u, 1u, 3u, 2u,  5u, 1u, 2u, 5u, 2u, 6u,
+  0u, 4u, 7u, 0u, 7u, 3u,  7u, 6u, 2u, 7u, 2u, 3u,  0u, 1u, 5u, 0u, 5u, 4u);
+const NORMALS = array<vec3f, 6>(
+  vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, -1.0), vec3f(1.0, 0.0, 0.0),
+  vec3f(-1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, -1.0, 0.0));
+
+struct Out {
+  @builtin(position) pos: vec4f,
+  @location(0) local: vec3f,
+  @location(1) world: vec3f,
+  @location(2) color: vec3f,
+  @location(3) @interpolate(flat) normal: vec3f,
+  @location(4) @interpolate(flat) flags: u32,
+}
+
+@vertex fn vsBox(@builtin(vertex_index) vi: u32, @location(0) center: vec4f, @location(1) half: vec4f, @location(2) c: vec4f) -> Out {
+  let k = CORNERS[INDICES[vi]];
+  let world = center.xyz + k * half.xyz;
+  var o: Out;
+  o.pos = u.viewProj * vec4f(world, 1.0);
+  o.local = k;
+  o.world = world;
+  o.color = c.rgb;
+  o.normal = NORMALS[vi / 6u];
+  o.flags = u32(c.w);
+  return o;
+}
+
+@fragment fn fsBox(i: Out) -> @location(0) vec4f {
+  let n = i.normal;
+  let t = u.view.z;
+  // The ground: a dark plate with a faint grid fading out
+  if ((i.flags & 16u) != 0u) {
+    let g = abs(fract(i.world.xz * 0.5) - 0.5);
+    let line = 1.0 - smoothstep(0.0, 0.025, min(g.x, g.y));
+    let fade = exp(-length(i.world.xz) * 0.035);
+    return vec4f(i.color + vec3f(0.18, 0.24, 0.32) * line * fade, 1.0);
+  }
+  // The two coordinates across this face, and how near its edge they are
+  var across = i.local.xy;
+  if (abs(n.x) > 0.5) { across = i.local.zy; }
+  if (abs(n.y) > 0.5) { across = i.local.xz; }
+  let edge = max(abs(across.x), abs(across.y));
+  let l = normalize(vec3f(-0.5, 0.8, 0.55));
+  let diffuse = max(dot(n, l), 0.0);
+  var col = i.color * (0.22 + 0.62 * diffuse);
+  // A window on each side face: glass that glows with the dwelling's colour
+  if (abs(n.y) < 0.5) {
+    let w = step(abs(across.x), 0.58) * step(abs(across.y - 0.08), 0.42);
+    let view = normalize(u.eye.xyz - i.world);
+    let sheen = pow(1.0 - abs(dot(view, n)), 2.0);
+    col = mix(col, i.color * 1.25 + vec3f(sheen * 0.25), w * 0.85);
+  }
+  col = col + i.color * smoothstep(0.86, 0.985, edge) * 1.5;
+  if ((i.flags & 2u) != 0u) {
+    col = col + vec3f(1.0) * (0.25 + 0.2 * sin(t * 4.0)) * smoothstep(0.8, 1.0, edge) + vec3f(0.06);
+  }
+  if ((i.flags & 4u) != 0u) { col = col * 1.25 + vec3f(0.04); }
+  if ((i.flags & 1u) != 0u) { col = mix(col, vec3f(dot(col, vec3f(0.3, 0.59, 0.11))), 0.8) * 0.35; }
+  return vec4f(col, 1.0);
+}
+`
+
+const FOV = 0.8
+const STOREY = 1.6, DEPTH = 2.4, WIDTH = 9, GAP = 0.14
+/** How far down the screen the scene's middle sits, in clip space (the title card covers its top). */
+const LOWER = 0.22
+
+/** Column-major 4×4 matrices for WebGPU (depth 0..1). */
+const mat4 = {
+  perspective (fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far)
+    return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, far * nf, -1, 0, 0, far * near * nf, 0])
+  },
+  lookAt (eye, target, up) {
+    const norm = v => { const l = Math.hypot(...v) || 1; return v.map(c => c / l) }
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    const z = norm([eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]])
+    const x = norm(cross(up, z)), y = cross(z, x)
+    return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1])
+  },
+  multiply (a, b) {
+    const out = new Float32Array(16)
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      let sum = 0
+      for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k]
+      out[c * 4 + r] = sum
+    }
+    return out
+  }
+}
+
+const cssColor = name => {
+  const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim().replace('#', '')
+  return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+}
+
+/** What a dwelling shows in the current mode: its accounts, or its vote on one motion. */
+const shadeOf = (m, dwelling) => {
+  if (ui.buildingMode === 'accounts') return m.accounts.get(dwelling.id)?.status ?? 'none'
+  return m.motions.get(ui.buildingMode)?.votes[dwelling.id]?.choice ?? 'none'
+}
+const SHADE_TEXT = { ok: 'Up to date', due: 'Due', arrears: 'In arrears', yes: 'Yes', no: 'No', abstain: 'Abstains', none: 'Not voted' }
+
+/** The building view: a box per dwelling by storey and door, drawn by WebGPU; a CSS facade where it is missing. */
+const createBuilding = () => {
+  const canvas = $('#gpu'), labelsEl = $('#labels'), facadeEl = $('#facade'), infoEl = $('#building-info'), hintEl = $('#stage-hint')
+  const shades = Object.fromEntries(Object.keys(SHADE_TEXT).map(key => [key, cssColor(`--s-${key}`)]))
+  const ground = cssColor('--bg-secondary')
+  const cam = { yaw: 0.3, pitch: 0.3, dist: 24, fitDist: 24, target: [0, 4, 0], idleAt: 0, drag: null, zoom: 1 }
+  let gpu = null, gpuTried = false, fallback = false
+  let boxes = [], byId = new Map(), signature = ''
+  let visible = false, running = false, hover = -1, selected = null, rise = 0
+  let size = [1, 1], last = performance.now(), clock = 0, eye = [0, 0, 0]
+  let viewProj = new Float32Array(16), rects = []
+
+  const initGpu = async () => {
+    if (params.get('gpu') === '0' || !navigator.gpu) return null
+    try {
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
+      if (!adapter) return null
+      const device = await adapter.requestDevice()
+      device.lost.then(info => { if (info.reason !== 'destroyed') { console.warn('WebGPU device lost:', info.message); gpu = null; useFallback() } })
+      device.onuncapturederror = event => console.error('WebGPU error:', event.error.message)
+      const context = canvas.getContext('webgpu')
+      const format = navigator.gpu.getPreferredCanvasFormat()
+      context.configure({ device, format, alphaMode: 'premultiplied' })
+      const module = device.createShaderModule({ code: WGSL })
+      const errors = (await module.getCompilationInfo()).messages.filter(message => message.type === 'error')
+      if (errors.length) { console.error('WGSL:', errors.map(e => `${e.lineNum}:${e.linePos} ${e.message}`).join('\n')); return null }
+      const bindLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} }] })
+      const uniform = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+      const bind = device.createBindGroup({ layout: bindLayout, entries: [{ binding: 0, resource: { buffer: uniform } }] })
+      const pipe = await device.createRenderPipelineAsync({
+        layout: device.createPipelineLayout({ bindGroupLayouts: [bindLayout] }),
+        vertex: { module, entryPoint: 'vsBox', buffers: [{ arrayStride: 48, stepMode: 'instance', attributes: [0, 1, 2].map(i => ({ shaderLocation: i, offset: i * 16, format: 'float32x4' })) }] },
+        fragment: { module, entryPoint: 'fsBox', targets: [{ format }] },
+        primitive: { topology: 'triangle-list', cullMode: 'back' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+        multisample: { count: 4 }
+      })
+      return { device, context, format, uniform, bind, pipe, buffer: null, cap: 0, msaa: null, depth: null, texSize: [0, 0] }
+    } catch (error) {
+      console.error('WebGPU unavailable:', error)
+      return null
+    }
+  }
+
+  const useFallback = () => {
+    fallback = true
+    canvas.hidden = true
+    labelsEl.hidden = true
+    facadeEl.hidden = false
+    hintEl.textContent = 'WebGPU is not available here — showing the building as a facade'
+    renderFacade()
+  }
+
+  new ResizeObserver(entries => {
+    const entry = entries[0], box = entry.devicePixelContentBoxSize?.[0], dpr = devicePixelRatio || 1
+    size = [Math.min(4096, Math.max(1, Math.round(box?.inlineSize ?? entry.contentRect.width * dpr))), Math.min(4096, Math.max(1, Math.round(box?.blockSize ?? entry.contentRect.height * dpr)))]
+    canvas.width = size[0]
+    canvas.height = size[1]
+  }).observe(canvas)
+
+  // ── Data → boxes: storeys stacked, each storey's dwellings sharing its width by their shares ──
+  const update = m => {
+    const floors = new Map()
+    for (const dwelling of [...m.dwellings.values()].sort(byPlace)) push(floors, dwelling.floor, dwelling)
+    const levels = [...floors.keys()].sort((a, b) => a - b)
+    const nextSig = [...m.dwellings.values()].map(d => `${d.id}:${d.floor}:${d.door}:${d.coef}`).join('|')
+    byId = new Map()
+    boxes = levels.flatMap((floor, row) => {
+      const storey = floors.get(floor), total = storey.reduce((sum, d) => sum + d.coef, 0) || 1
+      let x = -WIDTH / 2
+      return storey.map(dwelling => {
+        const width = WIDTH * dwelling.coef / total
+        const box = { id: dwelling.id, dwelling, row, center: [x + width / 2, row * STOREY + STOREY / 2, 0], half: [width / 2 - GAP, STOREY / 2 - GAP, DEPTH / 2 - (dwelling.use === 'shop' ? 0 : GAP * 2)] }
+        x += width
+        box.shade = shadeOf(m, dwelling)
+        byId.set(dwelling.id, box)
+        return box
+      })
+    })
+    if (nextSig !== signature) {
+      signature = nextSig
+      rise = 0
+      labelsEl.replaceChildren(...boxes.map(box => h('span', { 'data-id': box.id, text: box.dwelling.code })))
+    }
+    if (selected && !byId.has(selected)) selected = null
+    renderChips(m)
+    renderLegend(m)
+    renderInfo(m)
+    $('#stage-sub').textContent = `${m.dwellings.size} dwellings · ${levels.length} storeys`
+    if (fallback) renderFacade()
+  }
+
+  const renderChips = m => {
+    const motions = [...m.motions.values()].sort((a, b) => (a.status !== 'open') - (b.status !== 'open') || b.at - a.at).slice(0, 5)
+    $('#building-chips').replaceChildren(
+      h('button', { class: 'chip', 'aria-pressed': String(ui.buildingMode === 'accounts'), text: 'Accounts', onclick: () => { ui.buildingMode = 'accounts'; update(model) } }),
+      ...motions.map(motion => h('button', { class: 'chip', 'aria-pressed': String(ui.buildingMode === motion.id), title: motion.title, text: motion.title.length > 28 ? `${motion.title.slice(0, 27)}…` : motion.title, onclick: () => { ui.buildingMode = motion.id; update(model) } })))
+  }
+
+  const renderLegend = m => {
+    const keys = ui.buildingMode === 'accounts' ? ['ok', 'due', 'arrears'] : ['yes', 'no', 'abstain', 'none']
+    const counts = new Map()
+    for (const box of boxes) add(counts, box.shade, 1)
+    const motion = m.motions.get(ui.buildingMode)
+    $('#building-legend').replaceChildren(
+      ...keys.map(key => h('span', {}, h('i', { class: `kdot s-${key}` }), `${SHADE_TEXT[key]} · ${counts.get(key) ?? 0}`)),
+      ...(motion ? [h('span', { class: motion.passes ? 'pos' : 'neg', text: `${motion.status === 'open' ? 'Would' : 'Did'} ${motion.passes ? '' : 'not '}pass · ${motion.rule.label}` })] : []))
+  }
+
+  const renderInfo = m => {
+    const box = selected && byId.get(selected)
+    infoEl.hidden = !box
+    if (!box) return
+    const dwelling = box.dwelling, account = m.accounts.get(dwelling.id), motion = m.motions.get(ui.buildingMode)
+    infoEl.replaceChildren(
+      h('p', { class: `eyebrow s-${box.shade}`, text: motion ? SHADE_TEXT[box.shade] : STATUS_TEXT[account.status] }),
+      h('h3', { text: `${dwelling.code} · ${dwelling.holderName || '—'}` }),
+      h('dl', {},
+        h('dt', { text: 'Share' }), h('dd', { text: pct(dwelling.coef) }),
+        h('dt', { text: 'Monthly fee' }), h('dd', { text: money(account.fee) }),
+        h('dt', { text: 'Balance' }), h('dd', { class: account.balance < 0 ? 'neg' : '', text: balanceText(account.balance) }),
+        h('dt', { text: 'Votes through' }), h('dd', { text: dwelling.holder ? db.sm.abbrAddr(dwelling.holder) : 'no identity linked' })),
+      h('div', { class: 'head-actions' },
+        h('button', { class: 'btn small primary', onclick: () => { ui.dwellingId = dwelling.id; go('dwellings') }, text: 'Open statement' }),
+        h('button', { class: 'btn small ghost', onclick: () => { selected = null; renderInfo(model) }, text: 'Close' })))
+  }
+
+  const renderFacade = () => {
+    const m = model
+    if (!m) return
+    const floors = new Map()
+    for (const dwelling of [...m.dwellings.values()].sort(byPlace)) push(floors, dwelling.floor, dwelling)
+    let i = 0
+    facadeEl.replaceChildren(m.dwellings.size ? h('div', { class: 'storeys' }, [...floors.keys()].sort((a, b) => b - a).map(floor => h('div', { class: 'storey', vars: { doors: floors.get(floor).length } },
+      h('span', { text: floor ? `${floor}` : 'G' }),
+      floors.get(floor).map(dwelling => h('button', { class: `unit s-${shadeOf(m, dwelling)}`, vars: { i: i++ }, onclick: () => { ui.dwellingId = dwelling.id; go('dwellings') } },
+        h('b', { text: dwelling.code }), h('small', { text: SHADE_TEXT[shadeOf(m, dwelling)] })))))) : emptyNote('No dwellings yet.'))
+  }
+
+  // ── Camera, projection, picking ──
+  const updateCamera = dt => {
+    if (!cam.drag && performance.now() - cam.idleAt > 2500 && !reducedMotion.matches) cam.yaw += dt * 0.08
+    const top = boxes.reduce((most, box) => Math.max(most, box.center[1] + box.half[1]), STOREY)
+    const target = [0, top / 2, 0]
+    cam.target = cam.target.map((v, i) => v + (target[i] - v) * Math.min(1, dt * 3))
+    cam.dist += (cam.fitDist * cam.zoom - cam.dist) * Math.min(1, dt * 2.5)
+    eye = [cam.target[0] + cam.dist * Math.cos(cam.pitch) * Math.sin(cam.yaw), cam.target[1] + cam.dist * Math.sin(cam.pitch), cam.target[2] + cam.dist * Math.cos(cam.pitch) * Math.cos(cam.yaw)]
+    viewProj = mat4.multiply(mat4.perspective(FOV, size[0] / size[1], 0.1, 500), mat4.lookAt(eye, cam.target, [0, 1, 0]))
+    // Shift the scene down on screen, clear of the title card over the stage
+    for (let c = 0; c < 4; c++) viewProj[c * 4 + 1] -= LOWER * viewProj[c * 4 + 3]
+  }
+
+  const toScreen = ([x, y, z]) => {
+    const m = viewProj, w = canvas.clientWidth, hgt = canvas.clientHeight
+    const cw = m[3] * x + m[7] * y + m[11] * z + m[15]
+    return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * 0.5 + 0.5) * w, (1 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * 0.5 + 0.5)) * hgt, cw]
+  }
+
+  /** Each box's rectangle on screen, from its eight corners; the nearest that holds a point is picked. */
+  const project = () => {
+    rects = boxes.map(box => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, depth = Infinity
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+        const [x, y, w] = toScreen([box.center[0] + sx * box.half[0], box.center[1] + sy * box.half[1] * rise, box.center[2] + sz * box.half[2]])
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); depth = Math.min(depth, w)
+      }
+      return { x0, y0, x1, y1, depth }
+    })
+  }
+
+  const FRAME = 0.78
+  const refit = dt => {
+    const w = canvas.clientWidth, hgt = canvas.clientHeight
+    if (!rects.length || !w || !hgt || rise < 0.99) return
+    const mid = hgt / 2 * (1 + LOWER), half = hgt / 2 * (1 - LOWER)
+    const extent = rects.reduce((most, r) => Math.max(most, Math.abs(r.x0 - w / 2) / (w / 2), Math.abs(r.x1 - w / 2) / (w / 2), Math.abs(r.y0 - mid) / half, Math.abs(r.y1 - mid) / half), 0)
+    if (!extent) return
+    cam.fitDist = Math.max(8, Math.min(300, cam.fitDist * Math.pow(extent * cam.dist / cam.fitDist / FRAME, Math.min(1, dt * 2))))
+  }
+
+  const pick = (px, py) => {
+    let best = -1, bestDepth = Infinity
+    rects.forEach((r, i) => { if (r.depth > 0 && px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1 && r.depth < bestDepth) { best = i; bestDepth = r.depth } })
+    return best
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    canvas.setPointerCapture(event.pointerId)
+    cam.drag = { x: event.clientX, y: event.clientY, moved: 0 }
+    canvas.classList.add('dragging')
+  })
+  canvas.addEventListener('pointermove', event => {
+    if (cam.drag) {
+      const dx = event.clientX - cam.drag.x, dy = event.clientY - cam.drag.y
+      cam.drag.moved += Math.abs(dx) + Math.abs(dy)
+      cam.yaw -= dx * 0.006
+      cam.pitch = Math.max(-0.1, Math.min(1.35, cam.pitch + dy * 0.005))
+      cam.drag.x = event.clientX; cam.drag.y = event.clientY
+      cam.idleAt = performance.now()
+      return
+    }
+    const rect = canvas.getBoundingClientRect()
+    hover = pick(event.clientX - rect.left, event.clientY - rect.top)
+    canvas.classList.toggle('pointing', hover >= 0)
+  })
+  const endDrag = event => {
+    if (!cam.drag) return
+    const click = cam.drag.moved < 5
+    cam.drag = null
+    canvas.classList.remove('dragging')
+    cam.idleAt = performance.now()
+    if (!click) return
+    const rect = canvas.getBoundingClientRect(), hit = pick(event.clientX - rect.left, event.clientY - rect.top)
+    selected = hit >= 0 ? boxes[hit].id : null
+    renderInfo(model)
+  }
+  canvas.addEventListener('pointerup', endDrag)
+  canvas.addEventListener('pointercancel', endDrag)
+  canvas.addEventListener('pointerleave', () => { hover = -1 })
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault()
+    cam.zoom = Math.max(0.3, Math.min(3, cam.zoom * Math.exp(event.deltaY * 0.0012)))
+    cam.idleAt = performance.now()
+  }, { passive: false })
+  canvas.addEventListener('dblclick', () => { cam.zoom = 1; selected = null; renderInfo(model) })
+
+  // ── Drawing ──
+  const draw = () => {
+    const { device, context } = gpu
+    const [w, hgt] = size
+    if (gpu.texSize[0] !== w || gpu.texSize[1] !== hgt) {
+      gpu.msaa?.destroy(); gpu.depth?.destroy()
+      gpu.msaa = device.createTexture({ size: [w, hgt], sampleCount: 4, format: gpu.format, usage: GPUTextureUsage.RENDER_ATTACHMENT })
+      gpu.depth = device.createTexture({ size: [w, hgt], sampleCount: 4, format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT })
+      gpu.texSize = [w, hgt]
+    }
+    const count = boxes.length + 1
+    if (gpu.cap < count) {
+      gpu.buffer?.destroy()
+      gpu.cap = Math.max(64, 2 ** Math.ceil(Math.log2(count)))
+      gpu.buffer = device.createBuffer({ size: gpu.cap * 48, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST })
+    }
+    const data = new Float32Array(count * 12)
+    data.set([0, -0.06, 0, 0, 60, 0.05, 60, 0, ...ground, 16], 0)
+    const focusRow = selected ? byId.get(selected)?.row : null
+    boxes.forEach((box, i) => {
+      // The building rises storey by storey when it first appears
+      const grown = Math.max(0, Math.min(1, rise * (boxes.at(-1).row + 2) - box.row))
+      const c = shades[box.shade] ?? shades.none
+      const flags = (box.id === selected ? 2 : 0) | (i === hover ? 4 : 0) | (focusRow != null && box.row !== focusRow && box.id !== selected ? 1 : 0)
+      data.set([box.center[0], box.row * STOREY + box.half[1] * grown + GAP, box.center[2], 0, box.half[0], box.half[1] * grown, box.half[2], 0, c[0], c[1], c[2], flags], (i + 1) * 12)
+    })
+    const uniforms = new Float32Array(24)
+    uniforms.set(viewProj, 0)
+    uniforms.set([...eye, 1], 16)
+    uniforms.set([w, hgt, clock, 0], 20)
+    device.queue.writeBuffer(gpu.uniform, 0, uniforms)
+    device.queue.writeBuffer(gpu.buffer, 0, data)
+    const encoder = device.createCommandEncoder()
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: gpu.msaa.createView(), resolveTarget: context.getCurrentTexture().createView(), clearValue: [0, 0, 0, 0], loadOp: 'clear', storeOp: 'discard' }],
+      depthStencilAttachment: { view: gpu.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' }
+    })
+    pass.setPipeline(gpu.pipe)
+    pass.setBindGroup(0, gpu.bind)
+    pass.setVertexBuffer(0, gpu.buffer)
+    pass.draw(36, count)
+    pass.end()
+    device.queue.submit([encoder.finish()])
+  }
+
+  const placeLabels = () => {
+    for (const span of labelsEl.children) {
+      const box = byId.get(span.dataset.id)
+      if (!box) continue
+      const [x, y, w] = toScreen([box.center[0], box.center[1] + box.half[1] * 0.55, box.center[2] + box.half[2]])
+      const shown = w > 0 && rise > 0.98
+      span.classList.toggle('on', shown)
+      span.classList.toggle('hot', box.id === selected || boxes[hover]?.id === box.id)
+      if (!shown) continue
+      span.style.setProperty('--x', x.toFixed(1))
+      span.style.setProperty('--y', y.toFixed(1))
+      span.style.setProperty('--o', Math.max(0.45, Math.min(1, 22 / w)).toFixed(2))
+    }
+  }
+
+  const frame = now => {
+    if (!visible || fallback) { running = false; return }
+    requestAnimationFrame(frame)
+    const dt = Math.min(0.05, (now - last) / 1000)
+    last = now
+    if (!reducedMotion.matches) clock += dt
+    rise = reducedMotion.matches ? 1 : Math.min(1, rise + dt * 0.7)
+    updateCamera(dt)
+    project()
+    refit(dt)
+    if (gpu) draw()
+    placeLabels()
+  }
+
+  return {
+    async show () {
+      visible = true
+      if (!gpuTried) {
+        gpuTried = true
+        gpu = await initGpu()
+        if (!gpu) useFallback()
+        else hintEl.textContent = 'Drag to orbit · scroll to zoom · click a dwelling · double-click to reset'
+      }
+      if (model) update(model)
+      if (!running && !fallback) { running = true; last = performance.now(); requestAnimationFrame(frame) }
+    },
+    hide () { visible = false },
+    update (m) { if (visible) update(m) },
+    get state () { return { gpu: !!gpu, fallback, boxes: boxes.length, running, risen: rise >= 1, shades: boxes.map(box => box.shade) } }
+  }
+}
+const building = createBuilding()
+
+// ── Sample building: fixed ids under the administrator's address, so two devices seeding at once converge ──
+/**
+ * A block of 20 flats over two shops in Madrid, eleven months into its year: three cost groups, a
+ * facade levy passed at the last ordinary meeting, a year of payments and expenses — four dwellings
+ * behind —, an extraordinary meeting to come with its motions open, notices, incidents and suppliers.
+ * Alice holds 3A and Bob 4C: they vote for them once signed in.
+ */
+const seedCommunity = async () => {
+  if (!await guard('manage')) return
+  const id = (kind, key) => `${ADMIN}:${kind}:sample-${key}`
+  const put = (kind, key, value) => db.put({ ...value, type: kind, owner: ADMIN }, id(kind, key))
+  const now = new Date(), month = (offset, day = 5, hour = 10) => Math.min(Date.now() - 36e5, new Date(now.getFullYear(), now.getMonth() + offset, day, hour).getTime())
+  const yearStart = monthKey(new Date(now.getFullYear(), now.getMonth() - 11, 1).getTime())
+  const monthAt = offset => monthKey(new Date(now.getFullYear(), now.getMonth() + offset, 1).getTime())
+
+  await db.put({ type: 'settings', name: 'Parkside Court', address: '112 Park Avenue, Madrid', city: 'Madrid', yearStart, openingCents: 850000, location: { latitude: 40.4243, longitude: -3.6753 }, owner: ADMIN }, SETTINGS_ID)
+
+  // Dwellings: two shops on the ground storey, four flats on each of five storeys
+  const HOLDERS = ['Mary Green', 'James Lowe', 'Lucy Martin', 'Charles Sands', 'Ellen Price', 'David Gray', 'Sarah Rush', 'Paul Dean', 'Alice Moore', 'Anna Rowe', 'George Townsend', 'Laura Vance', 'Daniel Rhodes', 'Martha Gill', 'Bob Nash', 'Irene Shaw', 'Ralph Mills', 'Paula Hart', 'Hugh Carter', 'Clara Ruby']
+  const flats = [1, 2, 3, 4, 5].flatMap(floor => ['A', 'B', 'C', 'D'].map(door => ({ code: `${floor}${door}`, floor, door, use: 'flat', coef: 440 })))
+  flats.forEach((flat, i) => { flat.holderName = HOLDERS[i] })
+  const dwellings = [
+    { code: 'Shop 1', floor: 0, door: '1', use: 'shop', coef: 600, holderName: 'Corner Bakery Ltd' },
+    { code: 'Shop 2', floor: 0, door: '2', use: 'shop', coef: 600, holderName: 'Clear View Opticians Ltd' },
+    ...flats
+  ]
+  const key = code => code.toLowerCase().replace(' ', '')
+  const holders = { '3A': ALICE.address, '4C': BOB.address }
+  await Promise.all(dwellings.map(d => put('dwelling', key(d.code), { ...d, holder: holders[d.code] ?? null })))
+
+  // Cost groups as a graph: group → member → dwelling
+  const groups = {
+    general: { name: 'General', budget: 1800000, of: dwellings },
+    lift: { name: 'Lift', budget: 600000, of: flats },
+    garage: { name: 'Garage', budget: 240000, of: flats.slice(0, 10) }
+  }
+  for (const [groupKey, group] of Object.entries(groups)) {
+    await put('group', groupKey, { name: group.name })
+    await put('budget', groupKey, { group: id('group', groupKey), cents: group.budget })
+    await Promise.all(group.of.map(async d => {
+      const memberId = `${ADMIN}:member:sample-${groupKey}>sample-${key(d.code)}`
+      await db.put({ type: 'member', group: id('group', groupKey), dwelling: id('dwelling', key(d.code)), owner: ADMIN }, memberId)
+      await db.link(id('group', groupKey), memberId)
+      await db.link(memberId, id('dwelling', key(d.code)))
+    }))
+  }
+
+  // Last ordinary meeting, one month into the year: its budget and a facade levy, voted in the room
+  const levyStart = -7
+  const everyone = Object.fromEntries(dwellings.map(d => [id('dwelling', key(d.code)), { choice: 'yes' }]))
+  const levyVotes = { ...everyone }
+  for (const code of ['2B', '5D', 'Shop 2']) levyVotes[id('dwelling', key(code))] = { choice: 'no' }
+  for (const code of ['1C', '4A']) levyVotes[id('dwelling', key(code))] = { choice: 'abstain' }
+  for (const code of ['3D', '5B']) delete levyVotes[id('dwelling', key(code))]
+  await put('meeting', 'ordinary', { title: 'Ordinary general meeting', kind: 'ordinary', place: 'Ground-floor hall', dateAt: month(-10, 12, 19), at: month(-10, 1) })
+  await put('motion', 'budget', { meeting: id('meeting', 'ordinary'), title: 'Approve the year\'s budget and fees', rule: 'secondCall', kind: 'other', levy: null, at: month(-10, 1) })
+  await put('motion', 'facade', { meeting: id('meeting', 'ordinary'), title: 'Repair the facade: a levy of €12,000 in six instalments', rule: 'secondCall', kind: 'levy', levy: { cents: 1200000, installments: 6, group: id('group', 'general'), start: monthAt(levyStart) }, at: month(-10, 1) })
+  await put('close', 'budget', { motion: id('motion', 'budget'), votes: everyone, at: month(-10, 12, 21) })
+  await put('close', 'facade', { motion: id('motion', 'facade'), votes: levyVotes, at: month(-10, 12, 21) })
+  await put('minutes', 'ordinary', { meeting: id('meeting', 'ordinary'), text: 'Held at the second call, 20 of 22 dwellings present or represented.\n\n1. The year\'s budget is approved: General €18,000, Lift €6,000, Garage €2,400. Fees are charged monthly by share.\n2. The facade is to be repaired. A levy of €12,000 on every dwelling, in six monthly instalments, is approved by 15 votes to 3, with 2 abstentions.\n3. Any other business: the cleaning schedule moves to mornings.', at: month(-10, 13) })
+
+  // The extraordinary meeting to come: its motions open, the majorities the law asks of each
+  await put('meeting', 'extraordinary', { title: 'Extraordinary general meeting', kind: 'extraordinary', place: 'Ground-floor hall', dateAt: Date.now() + 12 * DAY, at: Date.now() - 4 * DAY })
+  await put('motion', 'solar', { meeting: id('meeting', 'extraordinary'), title: 'Install solar panels on the roof', rule: 'oneThird', kind: 'other', levy: null, at: Date.now() - 4 * DAY })
+  await put('motion', 'hall', { meeting: id('meeting', 'extraordinary'), title: 'Repaint the entrance hall', rule: 'secondCall', kind: 'other', levy: null, at: Date.now() - 4 * DAY + 1 })
+  await put('motion', 'antenna', { meeting: id('meeting', 'extraordinary'), title: 'Rent the roof to a phone operator for an antenna', rule: 'threeFifths', kind: 'other', levy: null, at: Date.now() - 4 * DAY + 2 })
+
+  // A year of payments: each month's fee and instalment, paid on the 5th — but four dwellings behind
+  const fee = d => (d.use === 'shop' ? 9000 : flats.indexOf(d) < 10 ? 11100 : 9100)
+  const levyIn = (d, offset) => offset >= levyStart && offset < levyStart + 6 ? (d.use === 'shop' ? 12000 : 8800) : 0
+  const behind = { '2B': 4, '5D': 2, 'Shop 2': 3, '3A': 1 }
+  const methods = ['debit', 'debit', 'debit', 'transfer']
+  const payments = dwellings.flatMap((d, i) => Array.from({ length: 12 - (behind[d.code] ?? 0) }, (_, m) => {
+    const offset = m - 11
+    return [`${key(d.code)}-${m}`, { dwelling: id('dwelling', key(d.code)), cents: fee(d) + levyIn(d, offset), method: methods[i % 4], at: month(offset, 5, 9 + (i % 8)) }]
+  }))
+  for (let i = 0; i < payments.length; i += 40) await Promise.all(payments.slice(i, i + 40).map(([k, v]) => put('payment', k, v)))
+
+  // A year of expenses, each charged to its group's budget
+  const monthly = [
+    ['cleaning', 'general', 'Cleaning', 'Brightway Cleaning', 60000],
+    ['power', 'general', 'Electricity, common areas', 'City Power', 18000],
+    ['water', 'general', 'Water', 'City Water', 9000],
+    ['liftcare', 'lift', 'Lift maintenance', 'Summit Lifts', 22000],
+    ['liftpower', 'lift', 'Lift electricity', 'City Power', 15000],
+    ['garagecare', 'garage', 'Garage cleaning', 'Brightway Cleaning', 8000],
+    ['garagedoor', 'garage', 'Garage door maintenance', 'Riverside Doors', 6000]
+  ]
+  const expenses = monthly.flatMap(([k, group, category, payee, cents]) => Array.from({ length: 12 }, (_, m) =>
+    [`${k}-${m}`, { group: id('group', group), category, payee, note: '', cents, at: month(m - 11, 3, 11) }]))
+  expenses.push(
+    ['insurance', { group: id('group', 'general'), category: 'Building insurance', payee: 'Shield Insurance', note: 'Annual premium', cents: 240000, at: month(-9, 15) }],
+    ['facade-1', { group: id('group', 'general'), category: 'Facade repair', payee: 'Parkside Restoration', note: 'First half', cents: 590000, at: month(-6, 20) }],
+    ['facade-2', { group: id('group', 'general'), category: 'Facade repair', payee: 'Parkside Restoration', note: 'Second half', cents: 590000, at: month(-2, 20) }],
+    ['liftfix', { group: id('group', 'lift'), category: 'Lift repair', payee: 'Summit Lifts', note: 'Door sensor', cents: 90000, at: month(-4, 9) }],
+    ['garagefix', { group: id('group', 'garage'), category: 'Garage door repair', payee: 'Riverside Doors', note: 'Motor', cents: 45000, at: month(-1, 14) }],
+    ...[-10, -7, -4, -1].map(m => [`garden${m}`, { group: id('group', 'general'), category: 'Gardening', payee: 'Greenway Gardens', note: 'Patio', cents: 15000, at: month(m, 22) }]))
+  for (let i = 0; i < expenses.length; i += 40) await Promise.all(expenses.slice(i, i + 40).map(([k, v]) => put('expense', k, v)))
+
+  // The board
+  await put('notice', 'water', { title: 'Water cut on Thursday morning', body: 'City Water will cut the water from 9:00 to 13:00 to replace the main valve. Please keep some water aside.', at: Date.now() - 2 * DAY })
+  await put('notice', 'meeting', { title: 'Extraordinary meeting called', body: 'An extraordinary general meeting is called in 12 days in the ground-floor hall. You can vote the motions here before it.', at: Date.now() - 4 * DAY })
+  await put('notice', 'cleaning', { title: 'Cleaning moves to mornings', body: 'From next week the stairs and the portal are cleaned on weekday mornings, between 8:00 and 10:00.', at: Date.now() - 20 * DAY })
+  await put('incident', 'lift', { title: 'The lift makes a noise between the 3rd and 4th', area: 'Lift', detail: 'A metallic noise when it passes the 3rd floor', at: Date.now() - 6 * DAY })
+  await put('status', 'lift', { incident: id('incident', 'lift'), status: 'in-progress', at: Date.now() - 5 * DAY })
+  await put('incident', 'garage', { title: 'A light is out in the garage', area: 'Garage', detail: 'Row C, by the ramp', at: Date.now() - DAY })
+  await put('incident', 'door', { title: 'The portal door does not latch', area: 'Portal', detail: '', at: Date.now() - 30 * DAY })
+  await put('status', 'door', { incident: id('incident', 'door'), status: 'resolved', at: Date.now() - 27 * DAY })
+
+  // Suppliers around the building
+  const suppliers = [
+    ['orona', 'Summit Lifts', ['lift'], 40.4378, -3.6795], ['castilla', 'Brightway Cleaning', ['cleaning'], 40.4180, -3.6890],
+    ['fontaneria', 'Northside Plumbing', ['plumbing'], 40.4252, -3.6712], ['electra', 'Central Electrical', ['electrical'], 40.4301, -3.6830],
+    ['pintura', 'Fresh Coat Painters', ['painting'], 40.4111, -3.6800], ['sol', 'Sunline Solar', ['solar', 'electrical'], 40.3960, -3.6950],
+    ['mapfre', 'Shield Insurance', ['insurance'], 40.4540, -3.6920], ['jardines', 'Greenway Gardens', ['gardening'], 40.4150, -3.6840],
+    ['tejados', 'Eastfield Roofs & Solar', ['solar'], 40.4820, -3.3640], ['multiservice', 'Southside Home Services', ['plumbing', 'painting', 'electrical'], 40.3910, -3.6580]
+  ]
+  await Promise.all(suppliers.map(([k, name, trades, latitude, longitude]) => put('supplier', k, { name, trades, city: 'Madrid', location: { latitude, longitude } })))
+  toast('Sample building loaded', 'success')
+}
+
+// ── Wiring ───────────────────────────────────────────────────────────────────
+for (const btn of document.querySelectorAll('.nav-btn')) btn.addEventListener('click', () => go(btn.dataset.view))
+$('#settings-btn').addEventListener('click', () => actions.settings())
+$('#new-dwelling-btn').addEventListener('click', () => actions.editDwelling())
+$('#dwelling-search').addEventListener('input', event => { ui.search = event.target.value; renderDwellings() })
+$('#dwelling-search').dataset.live = ''
+$('#invite-btn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(location.href.split('#')[0]); toast('Invite link copied — open it on another device', 'success') }
+  catch { toast(`Open this community elsewhere with ?room=${room}`, 'info') }
+})
+addEventListener('hashchange', () => go(location.hash.slice(1)))
+
+const presenceEl = $('#presence')
+const updatePresence = () => {
+  const count = Object.keys(db.room?.getPeers?.() ?? {}).length
+  presenceEl.textContent = `${count} ${count === 1 ? 'peer' : 'peers'}`
+  presenceEl.classList.toggle('live', count > 0)
+}
+db.room?.on('peer:join', updatePresence)
+db.room?.on('peer:leave', updatePresence)
+updatePresence()
+
+// The session callback owns the whole session UI; registered last, once everything it draws exists.
+db.sm.setSecurityStateChangeCallback(state => {
+  session.active = state.isActive
+  session.address = state.isActive ? state.activeAddress : null
+  renderDoor(state)
+  renderChip()
+  markDirty()
+  if (state.isActive) return door.modal.close()
+  if (!door.modal.open) door.modal.showModal()   // signed out is the door's state
+})
+
+window.condo = { constitution: { superAdmins: [ADMIN], customRoles: ROLES }, db, get model () { return model }, building, seedCommunity, RULES }
+go(location.hash.slice(1) || 'overview')
+markDirty()
+</script>
+</body>
+</html>

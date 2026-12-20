@@ -1,0 +1,98 @@
+// End-to-end: every peer in its own BrowserContext (own OPFS, localStorage, IndexedDB), every run in its own room.
+import { test, expect } from '@playwright/test'
+import { ADMIN, BOB, LOADED, RUN, kpi, motionOf, nav, openDwelling, openPeer, roleOf } from './peers.js'
+
+const room = `test-${RUN}`
+
+test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a second device in real time', async ({ browser }) => {
+  const errors = []
+  const { context: contextA, page: a } = await openPeer(browser, ADMIN, room, errors, 'A')
+  await expect(roleOf(a)).toHaveText('administrator')
+  await a.getByRole('button', { name: 'Load sample building' }).click()
+  await expect(a.locator('#status-left')).toContainText(LOADED)
+  await expect(kpi(a, 'In arrears')).toHaveText('3')
+
+  // Fees by share, worked out by hand: a flat with a garage pays General 66 + Lift 25 + Garage 20
+  expect(await (await openDwelling(a, '1A')).fact('fee').textContent()).toBe('€111.00')
+  expect(await (await openDwelling(a, '4A')).fact('fee').textContent()).toBe('€91.00')
+  expect(await (await openDwelling(a, 'Shop 1')).fact('fee').textContent()).toBe('€90.00')
+  // The shares add up to the whole building, exactly
+  await expect(a.locator('#dwellings-total')).toHaveText('22 of 22 dwellings · the whole building 100 %')
+
+  // 2B owes four months and two levy instalments: 4 × 111 + 2 × 88
+  const twoB = await openDwelling(a, '2B')
+  await expect(twoB.fact('balance')).toHaveText('-€620.00')
+  await expect(twoB.fact('status')).toHaveText('in arrears')
+  await a.locator('#dwelling-detail').getByRole('button', { name: 'Record payment' }).click()
+  await expect(a.locator('#payment-modal input[name="amount"]')).toHaveValue('620')
+  await a.locator('#payment-modal').getByRole('button', { name: 'Record payment' }).click()
+  await expect(twoB.fact('balance')).toHaveText('€0.00')
+  await expect(twoB.fact('status')).toHaveText('up to date')
+  await nav(a, 'overview')
+  await expect(kpi(a, 'In arrears')).toHaveText('2')
+
+  // Search ($text, $like, $or) and a cost group by its graph ($edge)
+  await nav(a, 'dwellings')
+  await a.fill('#dwelling-search', 'moore')
+  await expect(a.locator('#dwelling-list li')).toHaveCount(1)
+  await expect(a.locator('#dwelling-list li')).toContainText('3A')
+  await a.fill('#dwelling-search', 'shop')
+  await expect(a.locator('#dwelling-list li')).toHaveCount(2)
+  await a.fill('#dwelling-search', '')
+  await a.locator('#group-chips').getByRole('button', { name: 'Garage' }).click()
+  await expect(a.locator('#dwellings-total')).toHaveText('10 of 22 dwellings · the whole building 100 %')
+
+  // Expenses of one group ($in) over the year ($between)
+  await nav(a, 'treasury')
+  await a.locator('#view-treasury .chips').getByRole('button', { name: 'Lift', exact: true }).click()
+  const expenses = a.locator('#view-treasury tbody')
+  await expect(expenses).toContainText('Lift maintenance')
+  await expect(expenses).not.toContainText('Cleaning')
+
+  // The levy passed at the last meeting by 15 to 3, two abstaining, two absent
+  await nav(a, 'meetings')
+  const facade = motionOf(a, 'Repair the facade')
+  await expect(facade.locator('.tally')).toHaveAttribute('data-tally', '15/3/2')
+  await expect(facade.locator('.pill')).toHaveText('passed')
+  await expect(motionOf(a, 'Install solar panels').locator('.pill')).toHaveText('open')
+
+  // Suppliers: $near within 15 km, by trade, then farther
+  await nav(a, 'suppliers')
+  const found = a.locator('#view-suppliers .panel-head h3', { hasText: 'found' })
+  await expect(found).toHaveText('9 found')
+  await a.locator('#view-suppliers select[aria-label="Trade"]').selectOption('solar')
+  await expect(found).toHaveText('1 found')
+  await a.locator('#view-suppliers input[type="range"]').fill('40')
+  await expect(found).toHaveText('2 found')
+  await expect(a.locator('#view-suppliers')).toContainText('Eastfield Roofs & Solar')
+
+  // The building in WebGPU: a box per dwelling, coloured by a motion's votes
+  await nav(a, 'building')
+  await expect.poll(() => a.evaluate(() => window.condo.building.state), { timeout: 20_000 }).toMatchObject({ gpu: true, fallback: false, boxes: 22, risen: true })
+  await a.locator('#building-chips').getByRole('button', { name: /^Repair the facade/ }).click()
+  await expect(a.locator('#building-legend')).toContainText('Yes · 15')
+  await expect(a.locator('#building-legend')).toContainText('Did pass')
+
+  // A second device sees a notice the moment it is posted
+  const { context: contextB, page: b } = await openPeer(browser, BOB, room, errors, 'B')
+  await expect(b.locator('#status-left')).toContainText('255 payments', { timeout: 90_000 })
+  await nav(b, 'board')
+  await nav(a, 'board')
+  await a.getByRole('button', { name: 'Post notice' }).click()
+  await a.fill('#notice-modal input[name="title"]', 'Lift out of service on Monday')
+  await a.fill('#notice-modal textarea[name="body"]', 'Summit Lifts replaces the door sensor from 9:00.')
+  await a.locator('#notice-modal').getByRole('button', { name: 'Post' }).click()
+  await expect(b.locator('#view-board')).toContainText('Lift out of service on Monday', { timeout: 60_000 })
+
+  // Where WebGPU is missing, the building is a facade of the same dwellings
+  const contextC = await browser.newContext()
+  const c = await contextC.newPage()
+  await c.goto(`./?room=${room}&gpu=0#building`)
+  await expect(c.locator('#identity-modal')).toBeVisible()
+  await c.keyboard.press('Escape')
+  await expect(c.locator('#status-left')).toContainText('255 payments', { timeout: 90_000 })
+  await expect(c.locator('#facade .unit')).toHaveCount(22)
+
+  expect(errors).toEqual([])
+  for (const context of [contextA, contextB, contextC]) await context.close()
+})

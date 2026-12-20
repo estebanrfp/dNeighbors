@@ -1,4 +1,4 @@
-# dCondo
+# dNeighbors
 
 A homeowners' association manager — dwellings and their shares, fees, levies,
 payments and expenses, general meetings and their votes, a noticeboard,
@@ -6,9 +6,9 @@ suppliers nearby and the whole building in 3D — built as a **distributed
 application**: no backend, no server to trust, no account to create. The data is
 a graph replicated between the neighbours' devices.
 
-**[Try it →](https://estebanrfp.github.io/dCondo/)** · **[The article →](https://genosdb.com/dcondo-homeowners-association-genosdb)**
+**[Try it →](https://estebanrfp.github.io/dNeighbors/)** · **[The article →](https://genosdb.com/dneighbors-homeowners-association-genosdb)**
 
-![dCondo — the overview of a building: cash, what has been collected, who is in arrears, the budget, the next meeting](docs/overview.png)
+![dNeighbors — the overview of a building: cash, what has been collected, who is in arrears, the budget, the next meeting](docs/overview.png)
 
 The page is the whole application: **one HTML file**, with its CSS, its
 JavaScript and its WebGPU shaders inside, and a single import — GenosDB, from
@@ -18,7 +18,7 @@ device as *Alice (demo)*, who owns flat 3A: the second device is not talking to
 a server, it is talking to the first — and after eight seconds Alice can vote
 for her flat, and for nobody else's.
 
-> **What it is for.** dCondo exists to show what GenosDB can carry when the
+> **What it is for.** dNeighbors exists to show what GenosDB can carry when the
 > data is other people's money and other people's votes: balances derived from
 > signed facts rather than stored, votes counted by a double majority on every
 > device, a query language that searches text, dates, graphs and distances,
@@ -31,7 +31,7 @@ for her flat, and for nobody else's.
 An application like this normally needs a server for six jobs: serving the
 application, storing the data, carrying changes between devices, deciding what
 is true when two people change something at once, deciding who may do what,
-and doing the calculations. In dCondo the browsers do every one of them.
+and doing the calculations. In dNeighbors the browsers do every one of them.
 
 1. **Serving the application.** GitHub Pages hands out one HTML file, the way it
    would hand out an image. It runs nothing and never sees a record. Any static
@@ -137,7 +137,7 @@ db.map({ query: { id: groupId, $edge: { type: 'dwelling' } } })
 ### Votes are counted twice, on every device
 
 Spain's Horizontal Property Act (Law 49/1960, art. 17) asks most decisions for
-a double majority: of owners, and of the shares they hold. dCondo counts both
+a double majority: of owners, and of the shares they hold. dNeighbors counts both
 for every motion, live, on every device, against the rule the motion was put
 under:
 
@@ -157,7 +157,7 @@ signed `close` node that lists every ballot counted, by id: a ballot backdated
 after it cannot count, and a mismatch is named on screen.
 
 One dwelling is one vote here, and absent owners are not counted as in favour
-(art. 17.8 gives them 30 days to object): dCondo **supports** the minutes of a
+(art. 17.8 gives them 30 days to object): dNeighbors **supports** the minutes of a
 meeting; it does not replace its notice or its signed minutes.
 
 ### Queries
@@ -247,7 +247,7 @@ pnpm install
 pnpm test
 ```
 
-- `tests/condo.spec.js` — fees worked out by hand, shares adding up to 100 %, a
+- `tests/neighbors.spec.js` — fees worked out by hand, shares adding up to 100 %, a
   payment, every query, a vote's count, `$near`, WebGPU, a second device
   receiving a notice live, and the CSS facade.
 - `tests/roles.spec.js` — governance promoting newcomers, two residents voting
@@ -257,7 +257,7 @@ pnpm test
 
 ## Roadmap
 
-dCondo has the functional scope of a demonstration. What a real community would
+dNeighbors has the functional scope of a demonstration. What a real community would
 still need — and the limits of having no server — are in
 [ROADMAP.md](ROADMAP.md).
 

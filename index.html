@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="dCondo — a homeowners' association on GenosDB: fees by share, signed payments, votes by double majority and the building in WebGPU, peer to peer with no server.">
-<title>dCondo — a homeowners' association on GenosDB</title>
+<meta name="description" content="dNeighbors — a homeowners' association on GenosDB: fees by share, signed payments, votes by double majority and the building in WebGPU, peer to peer with no server.">
+<title>dNeighbors — a homeowners' association on GenosDB</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23b18cff'/%3E%3Cstop offset='1' stop-color='%232ee6c5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M5 14 16 5l11 9v13H5z' fill='url(%23g)'/%3E%3Cpath d='M13 27v-7h6v7' fill='%230d1117'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -503,7 +503,7 @@ td.pos, .pos { color: var(--ok); }
   <header class="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"></span>
-      <h1>dCondo</h1>
+      <h1>dNeighbors</h1>
       <span class="brand-sub" id="community-name"></span>
     </div>
     <div class="session">
@@ -611,7 +611,7 @@ td.pos, .pos { color: var(--ok); }
      Demo only: the three one-click identities are the ecosystem's public, throwaway ones (§4.5).
      A real community ships no mnemonic: it sets SUPERADMIN to its administrator's address at build time. -->
 <dialog id="identity-modal">
-  <h2 class="modal-title">dCondo</h2>
+  <h2 class="modal-title">dNeighbors</h2>
   <p class="modal-hint" id="door-hint"></p>
   <dl class="identity-facts" id="identity-facts" hidden>
     <dt>address</dt>
@@ -832,7 +832,7 @@ td.pos, .pos { color: var(--ok); }
 
 <script type="module">
 /*
- * dCondo — a homeowners' association on GenosDB, in one file.
+ * dNeighbors — a homeowners' association on GenosDB, in one file.
  *
  * GenosDB methods demonstrated:
  *   gdb(room, { rtc: true, sm })      one room per community (?room=), every device a full replica
@@ -928,7 +928,7 @@ const GOVERNANCE_RULES = [
  * Majorities, modelled on Spain's Horizontal Property Act (Law 49/1960, arts. 16–17): each counts
  * dwellings and shares at once, and a motion passes only when both clear it. One dwelling is one
  * vote here; the law counts owners, and counts absent owners who do not object within 30 days
- * (art. 17.8) — neither is modelled. dCondo supports the minutes; it does not replace them.
+ * (art. 17.8) — neither is modelled. dNeighbors supports the minutes; it does not replace them.
  */
 const RULES = {
   secondCall: { label: 'Majority of those present', article: 'art. 17.7, second call', passes: t => t.yes > t.present / 2 && t.yesShare > t.presentShare / 2, need: t => [t.present / 2, t.presentShare / 2], of: 'present' },
@@ -940,11 +940,11 @@ const RULES = {
 
 // ── Room: one graph per community ────────────────────────────────────────────
 const params = new URLSearchParams(location.search)
-const room = params.get('room') ?? localStorage.getItem('dcondo.room') ?? crypto.randomUUID().slice(0, 8)
+const room = params.get('room') ?? localStorage.getItem('dneighbors.room') ?? crypto.randomUUID().slice(0, 8)
 if (!params.get('room')) { params.set('room', room); history.replaceState(null, '', `?${params}`) }
-localStorage.setItem('dcondo.room', room)
+localStorage.setItem('dneighbors.room', room)
 
-const db = await gdb(`dcondo-${room}`, {
+const db = await gdb(`dneighbors-${room}`, {
   rtc: true,
   sm: { superAdmins: [ADMIN], customRoles: ROLES, governanceRules: GOVERNANCE_RULES }
 })
@@ -1688,8 +1688,8 @@ const emptyHero = () => h('div', { class: 'hero' }, h('div', { class: 'hero-inne
   h('p', { class: 'eyebrow', text: 'Homeowners\' association · peer to peer' }),
   h('h2', { text: 'This community is empty' }),
   h('p', { text: allowed('manage')
-    ? 'dCondo keeps a building\'s dwellings, fees, accounts, meetings and votes in a graph that lives on its neighbours\' devices and syncs between them, with no server. Start from a sample building.'
-    : 'dCondo keeps a building\'s dwellings, fees, accounts, meetings and votes in a graph that lives on its neighbours\' devices and syncs between them, with no server. Only the administrator sets it up: sign in as the administrator, or wait for them here — it appears the moment they do.' }),
+    ? 'dNeighbors keeps a building\'s dwellings, fees, accounts, meetings and votes in a graph that lives on its neighbours\' devices and syncs between them, with no server. Start from a sample building.'
+    : 'dNeighbors keeps a building\'s dwellings, fees, accounts, meetings and votes in a graph that lives on its neighbours\' devices and syncs between them, with no server. Only the administrator sets it up: sign in as the administrator, or wait for them here — it appears the moment they do.' }),
   h('div', { class: 'head-actions' },
     h('button', gate('manage', { class: 'btn primary', onclick: seedCommunity, text: 'Load sample building' })),
     h('button', gate('manage', { class: 'btn', onclick: () => actions.editDwelling(), text: 'Add first dwelling' })))))
@@ -1982,7 +1982,7 @@ const renderMeetings = async () => {
       h('div', {}, h('p', { class: 'eyebrow', text: 'General meetings' }), h('h2', { text: 'Motions and votes' })),
       h('div', { class: 'head-actions' }, h('button', gate('minutes', { class: 'btn primary', onclick: () => actions.meeting(), text: 'Call a meeting' })))),
     h('div', { class: 'stack' },
-      h('p', { class: 'disclaimer', text: 'Majorities are modelled on Spain\'s Horizontal Property Act (Law 49/1960, art. 17), counting dwellings and shares at once. dCondo supports the minutes; it does not replace the notice of the meeting or the signed minutes.' }),
+      h('p', { class: 'disclaimer', text: 'Majorities are modelled on Spain\'s Horizontal Property Act (Law 49/1960, art. 17), counting dwellings and shares at once. dNeighbors supports the minutes; it does not replace the notice of the meeting or the signed minutes.' }),
       m.mismatched ? h('p', { class: 'neg', text: `${m.mismatched} frozen votes do not match the ballots this device holds.` }) : null,
       upcoming.map(meetingPanel), peek(upcomingQuery, 'Meetings to come'),
       past.map((node, i) => meetingPanel(node, i + 1)), peek(pastQuery, 'Meetings held'))
@@ -2732,7 +2732,7 @@ db.sm.setSecurityStateChangeCallback(state => {
   if (!door.modal.open) door.modal.showModal()   // signed out is the door's state
 })
 
-window.condo = { constitution: { superAdmins: [ADMIN], customRoles: ROLES }, db, get model () { return model }, building, seedCommunity, RULES }
+window.neighbors = { constitution: { superAdmins: [ADMIN], customRoles: ROLES }, db, get model () { return model }, building, seedCommunity, RULES }
 go(location.hash.slice(1) || 'overview')
 markDirty()
 </script>

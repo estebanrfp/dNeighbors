@@ -68,7 +68,7 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
 
   // The building in WebGPU: a box per dwelling, coloured by a motion's votes
   await nav(a, 'building')
-  await expect.poll(() => a.evaluate(() => window.condo.building.state), { timeout: 20_000 }).toMatchObject({ gpu: true, fallback: false, boxes: 22, risen: true })
+  await expect.poll(() => a.evaluate(() => window.neighbors.building.state), { timeout: 20_000 }).toMatchObject({ gpu: true, fallback: false, boxes: 22, risen: true })
   await a.locator('#building-chips').getByRole('button', { name: /^Repair the facade/ }).click()
   await expect(a.locator('#building-legend')).toContainText('Yes · 15')
   await expect(a.locator('#building-legend')).toContainText('Did pass')

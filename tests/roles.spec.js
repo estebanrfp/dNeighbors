@@ -12,7 +12,7 @@ import { test, expect } from '@playwright/test'
 import { ADMIN, ALICE, BOB, ENGINE_URL, LOADED, RUN, abbr, motionOf, nav, openDwelling, openPeer, personRow, roleOf } from './peers.js'
 
 const room = `roles-${RUN}`
-const DB = `dcondo-${room}`
+const DB = `dneighbors-${room}`
 const SOLAR = 'Install solar panels'
 const sample = (kind, key) => `${ADMIN.address}:${kind}:sample-${key}`
 
@@ -31,7 +31,7 @@ const lateGuest = async browser => {
 const forge = (page, who, writes) => page.evaluate(async ([engineUrl, db, mnemonic, writes]) => {
   const { gdb } = await import(engineUrl)
   // A modified client ships the real constitution: only its own code differs.
-  const tampered = await gdb(db, { rtc: true, sm: window.condo.constitution })
+  const tampered = await gdb(db, { rtc: true, sm: window.neighbors.constitution })
   await tampered.sm.loginOrRecoverUserWithMnemonic(mnemonic)
   // A forged op that never left the machine would prove nothing: wait for peers first.
   const deadline = Date.now() + 30_000

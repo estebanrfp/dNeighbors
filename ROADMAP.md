@@ -1,6 +1,6 @@
-# dCondo — roadmap
+# dNeighbors — roadmap
 
-dCondo is advanced in its architecture and has the functional scope of a
+dNeighbors is advanced in its architecture and has the functional scope of a
 demonstration. This file lists what a real community would still need, and the
 limits that come from having no server. Nothing here is scheduled: it is the
 map of what comes next, if anything does.
@@ -8,20 +8,20 @@ map of what comes next, if anything does.
 ## Meetings and the law
 
 - **Owners, not dwellings.** The law counts owners: one person holding three
-  flats is one vote by number, three by share. dCondo counts one vote per
+  flats is one vote by number, three by share. dNeighbors counts one vote per
   dwelling.
 - **Absent owners.** Article 17.8 counts an absent owner as in favour unless
   they object to the secretary within 30 days of being notified. A vote would
   stay provisional for that time, then close by itself.
 - **First and second call.** Article 16.2 sets a quorum for the first call and
-  none for the second, half an hour later. dCondo lets the secretary pick the
+  none for the second, half an hour later. dNeighbors lets the secretary pick the
   rule; it does not track attendance or the call.
 - **Proxies.** An owner represented by someone else: a signed delegation from
   the owner to the representative, valid for one meeting.
 - **Telematic meetings.** Whether, and how, a meeting held online is valid has
-  not been checked against the law; dCondo makes no claim about it.
+  not been checked against the law; dNeighbors makes no claim about it.
 - **The formal documents.** The notice of the meeting and the signed minutes are
-  legal documents. dCondo could produce them as PDFs, signed by the president
+  legal documents. dNeighbors could produce them as PDFs, signed by the president
   and the secretary; it does not.
 
 ## Money
@@ -39,7 +39,7 @@ map of what comes next, if anything does.
 - **Year end.** Closing the year: the accounts approved at the ordinary
   meeting, the balances carried into the next.
 - **Reserve fund.** The law asks for a reserve of at least 10 % of the budget;
-  dCondo does not set it apart.
+  dNeighbors does not set it apart.
 
 ## The building
 

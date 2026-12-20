@@ -35,6 +35,13 @@ map of what comes next, if anything does.
   returns.
 - **Receipts and invoices.** A receipt for each payment; suppliers' invoices
   attached to each expense.
+- **Corrections.** A payment or an expense is a signed fact and is never
+  deleted; a mistyped one needs a guided reversing entry, signed by the
+  treasurer, that cancels it in the books and keeps both on the record.
+- **A reference on each payment**, the month or the levy it settles.
+- **A dwelling's date of entry.** Fees come from the shares as they stand, so a
+  dwelling added mid-year changes every fee back to the year's start. Shares
+  should carry the date from which they apply.
 - **Interest and charges on arrears**, by the community's statutes.
 - **Year end.** Closing the year: the accounts approved at the ordinary
   meeting, the balances carried into the next.
@@ -50,6 +57,15 @@ map of what comes next, if anything does.
   invoice.
 - **Documents** — statutes, insurance policies, inspections, with their
   expiry dates.
+
+## Reading it
+
+- **Names instead of addresses.** Authors show as abbreviated addresses; an
+  identity could carry a display name signed by its key.
+- **Sessions that survive a reload.** A mnemonic session ends with the tab; a
+  passkey keeps it, and the door should lead with it.
+- **Incidents expanded in place**, a search that opens its first result, and
+  supplier labels on the radar that never overlap.
 
 ## Limits that come from having no server
 

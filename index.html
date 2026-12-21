@@ -345,7 +345,9 @@ td input[type="number"] { width: 90px; min-height: 30px; padding: 2px var(--spac
 .stage-top { position: absolute; top: var(--space-4); left: var(--space-4); right: var(--space-4); display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); pointer-events: none; }
 .stage-top > * { pointer-events: auto; }
 .glass { background: var(--bg-glass); backdrop-filter: blur(16px) saturate(1.4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-.stage-title { padding: var(--space-3) var(--space-4); }
+.stage-title { padding: var(--space-3) var(--space-4); max-width: clamp(240px, calc(100% - 360px), 620px); pointer-events: auto; }
+.stage-top .reset-view { order: 2; pointer-events: auto; margin-left: auto; }
+.stage-top:has(+ .stage-info:not([hidden])) .reset-view { margin-right: 316px; }
 .stage-title h2 { font-size: 15px; font-weight: 650; }
 .stage-title p { font-size: 12px; color: var(--text-tertiary); }
 .stage-title .chips { margin-top: var(--space-2); }
@@ -370,6 +372,7 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 .modal-title { font-size: 20px; font-weight: 650; letter-spacing: -.02em; margin-bottom: var(--space-1); }
 .modal-hint { font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-5); }
+.banner { margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-elevated); font-size: 13px; color: var(--text-secondary); }
 .panel-foot { margin-top: var(--space-3); font-size: 12px; color: var(--text-secondary); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 #motion-form:not([data-kind="levy"]) .only-levy { display: none; }
@@ -589,6 +592,9 @@ td.pos, .pos { color: var(--ok); }
             <div class="facade" id="facade" hidden></div>
           </div>
           <div class="stage-top">
+            <button class="icon-btn glass reset-view" id="reset-view" title="Reset the view to the front" aria-label="Reset view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
             <div class="stage-title glass">
               <h2>The building</h2>
               <p id="stage-sub">Every dwelling, by storey</p>
@@ -1750,6 +1756,7 @@ const renderOverview = () => {
       h('div', { class: 'head-actions' },
         h('button', { class: 'btn', onclick: () => go('building'), text: 'Open the building in 3D' }),
         h('button', gate('treasury', { class: 'btn primary', onclick: () => actions.payment(), text: 'Record payment' })))),
+    session.active && myRole() === 'guest' ? h('p', { class: 'banner', 'data-guest-wait': '', text: GUEST_WAIT }) : null,
     h('div', { class: 'kpis' },
       kpi('Cash', money0(m.cash), `${money0(m.settings.openingCents ?? 0)} at the start of the year + ${money0(m.income)} in − ${money0(m.outgo)} out`, null, 0),
       kpi('Collected', m.charged ? pctFmt.format((m.charged - m.owed) / m.charged) : '—', `of ${money0(m.charged)} charged so far`, m.owed ? 'warn' : 'ok', 1),
@@ -2288,7 +2295,10 @@ const createBuilding = () => {
   const canvas = $('#gpu'), labelsEl = $('#labels'), facadeEl = $('#facade'), infoEl = $('#building-info'), hintEl = $('#stage-hint')
   const shades = Object.fromEntries(Object.keys(SHADE_TEXT).map(key => [key, cssColor(`--s-${key}`)]))
   const ground = cssColor('--bg-secondary')
-  const cam = { yaw: 0.3, pitch: 0.3, dist: 24, fitDist: 24, target: [0, 4, 0], idleAt: 0, drag: null, zoom: 1 }
+  /** The view a reset returns to; idle, the camera sways within SWAY of it, never round to a profile. */
+  const HOME = { yaw: 0.3, pitch: 0.3 }, SWAY = 0.3
+  const cam = { ...HOME, dist: 24, fitDist: 24, target: [0, 4, 0], idleAt: 0, drag: null, zoom: 1, over: false, phase: 0 }
+  const resetView = () => { Object.assign(cam, HOME, { zoom: 1, phase: 0, idleAt: performance.now() }); selected = null; renderInfo(model) }
   let gpu = null, gpuTried = false, fallback = false
   let boxes = [], byId = new Map(), signature = ''
   let visible = false, running = false, hover = -1, selected = null, rise = 0
@@ -2371,15 +2381,17 @@ const createBuilding = () => {
     renderChips(m)
     renderLegend(m)
     renderInfo(m)
-    $('#stage-sub').textContent = `${m.dwellings.size} dwellings · ${levels.length} storeys`
+    $('#stage-sub').textContent = m.motions.get(ui.buildingMode)?.title ?? `${m.dwellings.size} dwellings · ${levels.length} storeys`
     if (fallback) renderFacade()
   }
 
+  /** A motion's name before its colon, short enough for a chip; the full title is the chip's tooltip. */
+  const shortTitle = title => { const head = title.split(':')[0].trim(); return head.length > 34 ? `${head.slice(0, 33)}…` : head }
   const renderChips = m => {
     const motions = [...m.motions.values()].sort((a, b) => (a.status !== 'open') - (b.status !== 'open') || b.at - a.at).slice(0, 5)
     $('#building-chips').replaceChildren(
       h('button', { class: 'chip', 'aria-pressed': String(ui.buildingMode === 'accounts'), text: 'Accounts', onclick: () => { ui.buildingMode = 'accounts'; update(model) } }),
-      ...motions.map(motion => h('button', { class: 'chip', 'aria-pressed': String(ui.buildingMode === motion.id), title: motion.title, text: motion.title.length > 28 ? `${motion.title.slice(0, 27)}…` : motion.title, onclick: () => { ui.buildingMode = motion.id; update(model) } })))
+      ...motions.map(motion => h('button', { class: 'chip', 'aria-pressed': String(ui.buildingMode === motion.id), title: motion.title, text: shortTitle(motion.title), onclick: () => { ui.buildingMode = motion.id; update(model) } })))
   }
 
   const renderLegend = m => {
@@ -2424,7 +2436,13 @@ const createBuilding = () => {
 
   // ── Camera, projection, picking ──
   const updateCamera = dt => {
-    if (!cam.drag && performance.now() - cam.idleAt > 2500 && !reducedMotion.matches) cam.yaw += dt * 0.08
+    // Idle and not under the pointer, the view drifts back to the front and sways gently around it
+    if (!cam.drag && !cam.over && performance.now() - cam.idleAt > 6000 && !reducedMotion.matches) {
+      cam.phase += dt * 0.18
+      const ease = Math.min(1, dt * 0.6)
+      cam.yaw += (HOME.yaw + SWAY * Math.sin(cam.phase) - cam.yaw) * ease
+      cam.pitch += (HOME.pitch - cam.pitch) * ease
+    }
     const top = boxes.reduce((most, box) => Math.max(most, box.center[1] + box.half[1]), STOREY)
     const target = [0, top / 2, 0]
     cam.target = cam.target.map((v, i) => v + (target[i] - v) * Math.min(1, dt * 3))
@@ -2519,13 +2537,15 @@ const createBuilding = () => {
   }
   canvas.addEventListener('pointerup', endDrag)
   canvas.addEventListener('pointercancel', endDrag)
-  canvas.addEventListener('pointerleave', () => { hover = -1 })
+  canvas.addEventListener('pointerenter', () => { cam.over = true })
+  canvas.addEventListener('pointerleave', () => { hover = -1; cam.over = false })
   canvas.addEventListener('wheel', event => {
     event.preventDefault()
     cam.zoom = Math.max(0.3, Math.min(3, cam.zoom * Math.exp(event.deltaY * 0.0012)))
     cam.idleAt = performance.now()
   }, { passive: false })
-  canvas.addEventListener('dblclick', () => { cam.zoom = 1; selected = null; renderInfo(model) })
+  canvas.addEventListener('dblclick', resetView)
+  $('#reset-view').addEventListener('click', resetView)
 
   // ── Drawing ──
   const draw = () => {
@@ -2545,12 +2565,11 @@ const createBuilding = () => {
     }
     const data = new Float32Array(count * 12)
     data.set([0, -0.06, 0, 0, 60, 0.05, 60, 0, ...ground, 16], 0)
-    const focusRow = selected ? byId.get(selected)?.row : null
     boxes.forEach((box, i) => {
       // The building rises storey by storey when it first appears
       const grown = Math.max(0, Math.min(1, rise * (boxes.at(-1).row + 2) - box.row))
       const c = shades[box.shade] ?? shades.none
-      const flags = (box.id === selected ? 2 : 0) | (i === hover ? 4 : 0) | (focusRow != null && box.row !== focusRow && box.id !== selected ? 1 : 0)
+      const flags = (box.id === selected ? 2 : 0) | (i === hover ? 4 : 0) | (selected && box.id !== selected ? 1 : 0)
       data.set([box.center[0], box.row * STOREY + box.half[1] * grown + GAP, box.center[2], 0, box.half[0], box.half[1] * grown, box.half[2], 0, c[0], c[1], c[2], flags], (i + 1) * 12)
     })
     const uniforms = new Float32Array(24)
@@ -2573,11 +2592,13 @@ const createBuilding = () => {
   }
 
   const placeLabels = () => {
+    // How squarely the fronts face the eye: edge-on, their labels would pile up unreadably
+    const facing = Math.cos(cam.pitch) * Math.cos(cam.yaw)
     for (const span of labelsEl.children) {
       const box = byId.get(span.dataset.id)
       if (!box) continue
       const [x, y, w] = toScreen([box.center[0], box.center[1], box.center[2] + box.half[2]])
-      const shown = w > 0 && rise > 0.98
+      const shown = w > 0 && rise > 0.98 && facing > 0.45
       span.classList.toggle('on', shown)
       span.classList.toggle('hot', box.id === selected || boxes[hover]?.id === box.id)
       if (!shown) continue
@@ -2608,7 +2629,7 @@ const createBuilding = () => {
         gpuTried = true
         gpu = await initGpu()
         if (!gpu) useFallback()
-        else hintEl.textContent = 'Drag to orbit · scroll to zoom · click a dwelling · double-click to reset'
+        else hintEl.textContent = 'Drag to orbit · scroll to zoom · click a dwelling · double-click or ⟲ to reset'
       }
       if (model) update(model)
       if (!running && !fallback) { running = true; last = performance.now(); requestAnimationFrame(frame) }

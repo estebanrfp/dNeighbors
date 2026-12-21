@@ -61,6 +61,7 @@ test('governance onboards, residents vote their own dwellings, offices are signe
   // Alice, who holds 3A, arrives as a guest: she reads everything and signs nothing.
   const alice = await openPeer(browser, ALICE, room, errors, 'alice')
   await expect(roleOf(alice.page)).toHaveText('guest')
+  await expect(alice.page.locator('#view-overview [data-guest-wait]')).toContainText('governance makes you a resident')
   await expect(alice.page.locator('#status-left')).toContainText(LOADED, { timeout: 90_000 })
   await nav(alice.page, 'meetings')
   const aliceYes = motionOf(alice.page, SOLAR).locator('.ballot[data-dwelling="3A"] [data-choice="yes"]')

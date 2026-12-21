@@ -78,7 +78,9 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   // The building in WebGPU: a box per dwelling, coloured by a motion's votes
   await nav(a, 'building')
   await expect.poll(() => a.evaluate(() => window.neighbors.building.state), { timeout: 20_000 }).toMatchObject({ gpu: true, fallback: false, boxes: 22, risen: true })
-  await a.locator('#building-chips').getByRole('button', { name: /^Repair the facade/ }).click()
+  // A chip carries a motion's short name; the heading gives its full title
+  await a.locator('#building-chips').getByRole('button', { name: 'Repair the facade', exact: true }).click()
+  await expect(a.locator('#stage-sub')).toHaveText(/^Repair the facade: a levy of €12,000/)
   await expect(a.locator('#building-legend')).toContainText('Yes · 15')
   await expect(a.locator('#building-legend')).toContainText('Did pass')
   // Every label sits on its own dwelling: a click where it reads selects the dwelling it names
@@ -87,6 +89,15 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
     return { code: span.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height }
   }))
   expect(labels).toHaveLength(22)
+  // Turned edge-on, the labels step aside rather than pile up; the reset button brings back the front
+  const stage = await a.locator('#gpu').boundingBox()
+  await a.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2)
+  await a.mouse.down()
+  await a.mouse.move(stage.x + stage.width / 2 - 230, stage.y + stage.height / 2, { steps: 12 })
+  await a.mouse.up()
+  await expect(a.locator('#labels span.on')).toHaveCount(0)
+  await a.getByRole('button', { name: 'Reset view' }).click()
+  await expect(a.locator('#labels span.on')).toHaveCount(22)
   for (const { code, x, y, h } of labels) for (const dy of [-h / 2 + 1, 0, h / 2 - 1]) {
     await a.mouse.click(x, y + dy)
     await expect(a.locator('#building-info h3'), `${code} at ${dy}`).toHaveText(new RegExp(`^${code} ·`))

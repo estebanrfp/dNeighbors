@@ -1115,7 +1115,7 @@ const session = { active: false, address: null }
 const PASSKEYS_AVAILABLE = isSecureContext && !!window.PublicKeyCredential && !/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)
 const DOOR_HINT = 'A homeowners\' association whose books live on its neighbours\' devices. Sign in to take part — or close this (×) to look around as a guest.'
 /** What a guest waits for: governance promotes a new identity, run by the administrator's device. */
-const GUEST_WAIT = 'You are a guest: you read everything and sign nothing yet. Once the administrator\'s device has seen your identity online for eight seconds, governance makes you a resident, with no one clicking, and you can vote for the dwellings you hold.'
+const GUEST_WAIT = 'You are a guest: you read everything and sign nothing yet. Whenever the administrator\'s device is online and has seen your identity for eight seconds, governance makes you a resident, with no one clicking, and you can vote for the dwellings you hold.'
 const renderWait = () => {
   const waiting = session.active && myRole() === 'guest'
   show(door.wait, waiting)
@@ -1959,7 +1959,7 @@ const renderTreasury = async () => {
 let meetingsToken = 0
 /** Why someone sees no ballot: a vote belongs to a dwelling and is cast by its owner, never by an office. */
 const ballotNote = () => !session.active ? 'Sign in to vote for the dwellings you hold.'
-  : myRole() === 'guest' ? 'You can vote once you are a resident: the administrator\'s device promotes a new identity after seeing it online for eight seconds.'
+  : myRole() === 'guest' ? 'You can vote once you are a resident: whenever the administrator\'s device is online, it promotes a new identity after seeing it for eight seconds.'
   : 'You hold no dwelling, so you have no ballot here. A vote belongs to each dwelling and is cast by its owner, never by an office: the administrator links owners to their dwellings.'
 
 const renderMeetings = async () => {

@@ -254,6 +254,17 @@ pnpm test
   for their own flats and the count the same on every device, an office signed,
   a payment by the new treasurer read by a peer that took no part, the tampered
   client, and devices joining before and after a revoke reading the same books.
+- `tests/relay.spec.js` — the community with the administrator away: the administrator
+  closes its browser, a neighbour arrives and is served everything by another
+  neighbour (the same books, the roles the administrator signed), stays a guest
+  while nobody can sign a promotion, is promoted in his absence when the
+  administrator comes back, and learns it from that neighbour alone.
+- `tests/p2p.spec.js` — a notice crossing a real WebRTC connection (ICE pair and
+  bytes asserted), and writes made offline on two devices converging.
+- `tests/isolation.spec.js` — that two browser contexts really are two devices: what
+  one writes to OPFS and localStorage the other cannot see.
+- `tests/passkey.spec.js` — a passkey keeping the session across a reload, and an
+  authenticator without PRF refused with words.
 
 ## Roadmap
 

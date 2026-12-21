@@ -4,6 +4,15 @@ import { ADMIN, BOB, LOADED, RUN, kpi, motionOf, nav, openDwelling, openPeer, ro
 
 const room = `test-${RUN}`
 
+/** Text nodes that read as a value the code never meant to show: what the DOM prints for null, false or undefined. */
+const strayText = page => page.locator('#content').evaluate(root => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const found = []
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (/^(null|false|undefined|NaN)$/.test(node.textContent.trim())) found.push(node.parentElement.id || node.parentElement.className)
+  return found
+})
+const overlaps = (x, y) => x.x < y.x + y.width && y.x < x.x + x.width && x.y < y.y + y.height && y.y < x.y + x.height
+
 test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a second device in real time', async ({ browser }) => {
   const errors = []
   const { context: contextA, page: a } = await openPeer(browser, ADMIN, room, errors, 'A')
@@ -15,6 +24,8 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   await expect(a.locator('.kpi', { hasText: 'In arrears' })).toContainText('two fees or more behind · 1 more due')
   await expect(a.locator('#view-overview .panel-foot')).toHaveText('Due: behind by less than two monthly fees. In arrears: two or more.')
   await expect(a.locator('.kpi', { hasText: 'Cash' })).toContainText('at the start of the year')
+  // No branch that shows nothing prints its null
+  expect(await strayText(a)).toEqual([])
 
   // Fees by share, worked out by hand: a flat with a garage pays General 66 + Lift 25 + Garage 20
   expect(await (await openDwelling(a, '1A')).fact('fee').textContent()).toBe('€111.00')
@@ -102,6 +113,18 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
     await a.mouse.click(x, y + dy)
     await expect(a.locator('#building-info h3'), `${code} at ${dy}`).toHaveText(new RegExp(`^${code} ·`))
   }
+  // Every sample motion's chip carries a clean short name
+  const chips = a.locator('#building-chips .chip')
+  expect((await chips.allTextContents()).filter(text => text.includes('…'))).toEqual([])
+  await expect(chips.filter({ hasText: /^Roof antenna$/ })).toHaveCount(1)
+  // In a narrow window, a motion's longer legend and the hint never cover each other
+  await a.setViewportSize({ width: 1024, height: 768 })
+  for (let i = 0; i < await chips.count(); i++) {
+    await chips.nth(i).click()
+    const [legend, hint] = [await a.locator('#building-legend').boundingBox(), await a.locator('#stage-hint').boundingBox()]
+    expect(overlaps(legend, hint), `chip ${i}`).toBe(false)
+  }
+  await a.setViewportSize({ width: 1400, height: 860 })
 
   // A second device sees a notice the moment it is posted
   const { context: contextB, page: b } = await openPeer(browser, BOB, room, errors, 'B')
@@ -124,6 +147,11 @@ test('a community: fees by share, payments, queries, votes, suppliers, 3D, and a
   await expect(c.locator('#identity-modal')).toBeHidden()
   await expect(c.locator('#status-left')).toContainText('255 payments', { timeout: 90_000 })
   await expect(c.locator('#facade .unit')).toHaveCount(22)
+  // Read without an identity, the Overview shows no waiting notice, and no null in its place
+  await nav(c, 'overview')
+  await expect(c.locator('#view-overview .kpis')).toBeVisible()
+  await expect(c.locator('#view-overview [data-guest-wait]')).toHaveCount(0)
+  expect(await strayText(c)).toEqual([])
 
   expect(errors).toEqual([])
   for (const context of [contextA, contextB, contextC]) await context.close()
